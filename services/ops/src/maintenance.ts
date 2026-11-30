@@ -8,12 +8,14 @@
 //        the 5-minute error check that runs after the window closed);
 //     2. docker compose does its work (and waits until every container is healthy);
 //     3. `cli.ts maintenance end` — compares with the snapshot and sends ONE message:
-//        "🔧 صيانة: تم تحديث identity، jisr، gateway". Nothing changed → no message.
+//        heading "إشعار صيانة" / "Maintenance notice", then "تم تحديث identity، jisr، gateway".
+//        Nothing changed → no message.
 // Outside such a window every crash alerts as before. A window nobody closes ends by itself after 30
 // minutes (the monitor then closes it and sends the same message), so it can never hide problems for long.
 import { load, save } from './state.ts';
 import { postText } from './notify.ts';
-import { riyadhAr } from '#shared/time.ts';
+import { riyadhIn } from '#shared/time.ts';
+import { OPS_LANG, tr } from './text.ts';
 
 const DOCKER = process.env.DOCKER_API ?? 'http://docker-api:2375';
 const PROJECT = process.env.COMPOSE_PROJECT ?? 'sarab';
@@ -58,7 +60,7 @@ export async function startMaintenance(minutes = MAX_MINUTES): Promise<void> {
   save('maintenance', { active: true, started_at: m.active && now < m.until ? m.started_at : now, until: now + Math.min(minutes, MAX_MINUTES) * 60_000, before, ended_at: m.ended_at, windows: keepWindows(m) });
 }
 
-/** Closes the window and sends the one "🔧" message. Returns the services that changed. */
+/** Closes the window and sends the one maintenance notice. Returns the services that changed. */
 export async function endMaintenance(how: 'done' | 'expired' = 'done'): Promise<string[]> {
   const m = loadMaintenance();
   if (!m.active) return [];
@@ -68,12 +70,19 @@ export async function endMaintenance(how: 'done' | 'expired' = 'done'): Promise<
   const notRunning = Object.keys(now).filter((s) => !now[s]!.running).sort();
   save('maintenance', { active: false, started_at: m.started_at, until: 0, before: {}, ended_at: Date.now(), windows: keepWindows(m, { from: m.started_at, to: Math.min(Date.now(), m.until) }) });
   if (changed.length || removed.length) {
-    const lines = [`🔧 صيانة: تم تحديث ${changed.join('، ') || '—'}`];
-    if (removed.length) lines.push(`أُزيلت: ${removed.join('، ')}`);
-    if (notRunning.length) lines.push(`⚠️ لا تعمل بعد الصيانة: ${notRunning.join('، ')} (سيصل تنبيه إن استمر ذلك)`);
-    if (how === 'expired') lines.push(`انتهت نافذة الصيانة تلقائيًا بعد ${MAX_MINUTES} دقيقة`);
-    lines.push(riyadhAr(Date.now()));
-    await postText('/notice', { text: lines.join('\n') });
+    const sep = OPS_LANG === 'ar' ? '، ' : ', ';
+    const out = [tr({ ar: `تم تحديث: ${changed.join(sep) || '—'}`, en: `Updated: ${changed.join(sep) || '—'}` })];
+    if (removed.length) out.push(tr({ ar: `أُزيلت: ${removed.join(sep)}`, en: `Removed: ${removed.join(sep)}` }));
+    if (notRunning.length) out.push(tr({
+      ar: `لا تعمل بعد الصيانة: ${notRunning.join(sep)} (سيصل تنبيه إن استمر ذلك)`,
+      en: `Not running after the maintenance: ${notRunning.join(sep)} (an alert follows if that lasts)`,
+    }));
+    if (how === 'expired') out.push(tr({
+      ar: `انتهت نافذة الصيانة تلقائيًا بعد ${MAX_MINUTES} دقيقة`,
+      en: `The maintenance window ended by itself after ${MAX_MINUTES} minutes`,
+    }));
+    out.push(riyadhIn(Date.now(), OPS_LANG));
+    await postText('/notice', { text: out.join('\n') });
   }
   return changed;
 }

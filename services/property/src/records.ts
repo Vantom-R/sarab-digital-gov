@@ -10,6 +10,7 @@ import { httpError } from '#shared/http.ts';
 import { jisrCall, requireJisr } from '#shared/jisr.ts';
 import { randomId } from '#shared/crypto.ts';
 import { emitEvent } from '#shared/events.ts';
+import type { Lang } from '#shared/lang.ts';
 import { ageOn, CITIES, DISTRICTS, isValidNationalId } from '#shared/seed.ts';
 import { PLATE_LETTERS } from '#shared/seed-ministries.ts';
 import { failIf, ID_SCHEMA, idx, PROPERTY_TYPES, recordParams, requireRecordStaff, VEHICLE_COLORS, VEHICLE_MAKES, type Problem } from '#shared/records.ts';
@@ -47,7 +48,9 @@ async function read(q: Db | PoolClient, id: string) {
 export function registerRecords(app: FastifyInstance, db: Db): void {
   const tags = ['record maintenance (via Jisr only)'];
   const sec = [{ jisr: [] }];
-  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId })); };
+  // `lang` travels with the Jisr request: the event (and so the news-feed message) is written in the
+  // language the employee's portal was using.
+  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId, lang: ctx.lang })); };
   const log = (c: PoolClient, id: string, action: string, detail: unknown, actor: string, requestId: string) =>
     c.query('INSERT INTO record_changes (national_id, action, detail, actor, jisr_request_id) VALUES ($1,$2,$3,$4,$5)', [id, action, detail, actor, requestId]);
   const ownVehicle = async (c: PoolClient, id: string, plate: string) => {
@@ -71,7 +74,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { make_index: number; model_index: number; year: number; color_index: number };
     const make = VEHICLE_MAKES[b.make_index]!;
     const problems: Problem[] = [];
@@ -90,7 +93,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
         [p, id, make.make, make.models[b.model_index], b.year, VEHICLE_COLORS[b.color_index]]);
       const detail = { plate: p, make: make.make, model: make.models[b.model_index], year: b.year, registration_expiry: iso(v.registration_expiry) };
       await log(c, id, 'vehicle.registered', detail, actor, requestId);
-      await emitEvent(c, 'property.vehicle.registered', { subjects: [id], correlationId: requestId, data: { actor, owner_id: id, ...detail } });
+      await emitEvent(c, 'property.vehicle.registered', { subjects: [id], correlationId: requestId, data: { actor, owner_id: id, ...detail }, lang });
       return p;
     });
     reply.status(201);
@@ -101,7 +104,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     schema: { tags, security: sec, summary: `Renew a registration for one year (from ${RENEW_WINDOW_DAYS} days before expiry; fee simulated)`, params: recordParams({ plate: PLATE }) },
   }, async (req) => {
     const { id, plate } = req.params as { id: string; plate: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       const v = await ownVehicle(c, id, plate);
       const left = daysLeft(iso(v.registration_expiry));
@@ -112,7 +115,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query('INSERT INTO renewals (id, plate, owner_id, renewed_by, on_behalf_of, delegation_id, old_expiry, new_expiry, fee) VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8)',
         [rid, plate, id, actor.replace('employee:', ''), actor, v.registration_expiry, u.registration_expiry, RENEWAL_FEE]);
       await log(c, id, 'vehicle.renewed', { plate, old_expiry: iso(v.registration_expiry), new_expiry: iso(u.registration_expiry) }, actor, requestId);
-      await emitEvent(c, 'property.vehicle.renewed', { subjects: [id], correlationId: requestId, data: {
+      await emitEvent(c, 'property.vehicle.renewed', { subjects: [id], correlationId: requestId, lang, data: {
         plate, make: v.make, model: v.model, new_expiry: iso(u.registration_expiry), renewed_by: actor.replace('employee:', ''), on_behalf_of: actor, via: 'records', actor, fee: RENEWAL_FEE } });
     });
     return read(db, id);
@@ -125,7 +128,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id, plate } = req.params as { id: string; plate: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const { new_owner_id } = req.body as { new_owner_id: string };
     failIf(!isValidNationalId(new_owner_id) ? [{ field: 'new_owner_id', code: 'invalid_id' }] : new_owner_id === id ? [{ field: 'new_owner_id', code: 'same_person' }] : []);
     // The new owner is checked at the source (audited in the new owner's "who accessed my data").
@@ -144,7 +147,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       const detail = { plate, make: v.make, model: v.model, from_id: id, to_id: new_owner_id };
       await log(c, id, 'vehicle.transferred_out', detail, actor, requestId);
       await log(c, new_owner_id, 'vehicle.transferred_in', detail, actor, requestId);
-      await emitEvent(c, 'property.vehicle.transferred', { subjects: [id, new_owner_id], correlationId: requestId, data: { actor, ...detail } });
+      await emitEvent(c, 'property.vehicle.transferred', { subjects: [id, new_owner_id], correlationId: requestId, data: { actor, ...detail }, lang });
     });
     return read(db, id);
   });
@@ -153,30 +156,30 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     schema: { tags, security: sec, summary: 'Deregister a vehicle (scrapped or exported); its history is kept', params: recordParams({ plate: PLATE }) },
   }, async (req) => {
     const { id, plate } = req.params as { id: string; plate: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       const v = await ownVehicle(c, id, plate);
       await c.query('UPDATE vehicles SET deregistered_at = now() WHERE plate = $1', [plate]);
       await log(c, id, 'vehicle.deregistered', { plate, make: v.make, model: v.model }, actor, requestId);
-      await emitEvent(c, 'property.record.changed', { subjects: [id], correlationId: requestId, data: { actor, action: 'vehicle.deregistered', plate, make: v.make, model: v.model } });
+      await emitEvent(c, 'property.record.changed', { subjects: [id], correlationId: requestId, data: { actor, action: 'vehicle.deregistered', plate, make: v.make, model: v.model }, lang });
     });
     return read(db, id);
   });
 
   // ---- Property deeds ----
   const deedRow = (b: any) => [PROPERTY_TYPES[b.type_index], CITIES[b.city_index], DISTRICTS[b.district_index], b.area_m2, b.share_percent];
-  const deedEvent = (c: PoolClient, id: string, action: string, deed: string, type: unknown, actor: string, requestId: string) =>
-    emitEvent(c, 'property.record.changed', { subjects: [id], correlationId: requestId, data: { actor, action, deed_no: deed, type } });
+  const deedEvent = (c: PoolClient, id: string, action: string, deed: string, type: unknown, actor: string, requestId: string, lang: Lang) =>
+    emitEvent(c, 'property.record.changed', { subjects: [id], correlationId: requestId, data: { actor, action, deed_no: deed, type }, lang });
 
   app.post('/x/records/persons/:id/properties', { schema: { tags, security: sec, summary: 'Record a property deed for this person', params: recordParams(), body: propertyBody } }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as any;
     const deed = `DEED-${randomId(6).replace(/[^A-Za-z0-9]/g, '')}`;
     await tx(db, async (c) => {
       await c.query('INSERT INTO properties (deed_no, owner_id, type, city, district, area_m2, share_percent) VALUES ($1,$2,$3,$4,$5,$6,$7)', [deed, id, ...deedRow(b)]);
       await log(c, id, 'property.added', { deed_no: deed, type: PROPERTY_TYPES[b.type_index], area_m2: b.area_m2, share_percent: b.share_percent }, actor, requestId);
-      await deedEvent(c, id, 'property.added', deed, PROPERTY_TYPES[b.type_index], actor, requestId);
+      await deedEvent(c, id, 'property.added', deed, PROPERTY_TYPES[b.type_index], actor, requestId, lang);
     });
     reply.status(201);
     return read(db, id);
@@ -184,26 +187,26 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
 
   app.put('/x/records/persons/:id/properties/:deed', { schema: { tags, security: sec, summary: 'Correct a property deed', params: recordParams({ deed: DEED }), body: propertyBody } }, async (req) => {
     const { id, deed } = req.params as { id: string; deed: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as any;
     await tx(db, async (c) => {
       const old = (await c.query('SELECT type, area_m2, share_percent FROM properties WHERE deed_no = $1 AND owner_id = $2 FOR UPDATE', [deed, id])).rows[0];
       if (!old) throw httpError(404, 'not_found', 'No such deed for this person');
       await c.query('UPDATE properties SET type=$3, city=$4, district=$5, area_m2=$6, share_percent=$7 WHERE deed_no=$1 AND owner_id=$2', [deed, id, ...deedRow(b)]);
       await log(c, id, 'property.updated', { deed_no: deed, before: old, after: { type: PROPERTY_TYPES[b.type_index], area_m2: b.area_m2, share_percent: b.share_percent } }, actor, requestId);
-      await deedEvent(c, id, 'property.updated', deed, PROPERTY_TYPES[b.type_index], actor, requestId);
+      await deedEvent(c, id, 'property.updated', deed, PROPERTY_TYPES[b.type_index], actor, requestId, lang);
     });
     return read(db, id);
   });
 
   app.delete('/x/records/persons/:id/properties/:deed', { schema: { tags, security: sec, summary: 'Remove a property deed (sold or recorded in error)', params: recordParams({ deed: DEED }) } }, async (req) => {
     const { id, deed } = req.params as { id: string; deed: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       const old = (await c.query('DELETE FROM properties WHERE deed_no = $1 AND owner_id = $2 RETURNING type', [deed, id])).rows[0];
       if (!old) throw httpError(404, 'not_found', 'No such deed for this person');
       await log(c, id, 'property.removed', { deed_no: deed, type: old.type }, actor, requestId);
-      await deedEvent(c, id, 'property.removed', deed, old.type, actor, requestId);
+      await deedEvent(c, id, 'property.removed', deed, old.type, actor, requestId, lang);
     });
     return read(db, id);
   });

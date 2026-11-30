@@ -11,6 +11,7 @@ import { randomId, loadOwnKey } from '#shared/crypto.ts';
 import { requireSession, type Session } from '#shared/session.ts';
 import { issueActToken, delegateTag } from '#shared/delegation.ts';
 import { emitEvent } from '#shared/events.ts';
+import { requestLang, type Lang } from '#shared/lang.ts';
 import { DELEGATION_SCOPES, type Bilingual } from '#shared/catalog.ts';
 import { isValidNationalId, ageOn } from '#shared/seed.ts';
 import { citizenKey, fullName, isDeviceBound, readCivilRecord, type CivilRecord } from './citizen.ts';
@@ -34,7 +35,7 @@ function delegateDisplay(grantor: CivilRecord, delegate: CivilRecord): Bilingual
   return { ar: `${delegate.given_name.ar} ${delegate.family_name.ar.slice(0, 2)}…`, en: `${delegate.given_name.en} ${delegate.family_name.en.slice(0, 4)}…` };
 }
 
-export interface GrantInput { grantor: string; grantorName: Bilingual; delegate: string; scopes: string[]; days: number; via: 'portal' | 'service-centre'; employee?: string }
+export interface GrantInput { grantor: string; grantorName: Bilingual; delegate: string; scopes: string[]; days: number; via: 'portal' | 'service-centre'; employee?: string; /** the portal language of whoever asked: the news-feed message uses it */ lang: Lang }
 
 export interface PreparedDelegation { id: string; mandate: Record<string, unknown>; delegateName: Bilingual; validUntil: string }
 
@@ -73,7 +74,7 @@ export async function storeDelegation(db: Db, p: PreparedDelegation, g: GrantInp
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [p.id, g.grantor, g.delegate, g.grantorName, p.delegateName, g.scopes, p.validUntil, jws, g.via, g.employee ?? null],
     );
-    await emitEvent(c, 'mithaq.delegation.granted', { subjects: [g.grantor, g.delegate], correlationId: p.id, data: { delegation_id: p.id, via: g.via } });
+    await emitEvent(c, 'mithaq.delegation.granted', { subjects: [g.grantor, g.delegate], correlationId: p.id, data: { delegation_id: p.id, via: g.via }, lang: g.lang });
     return view(row);
   });
 }
@@ -95,13 +96,13 @@ export async function createDelegation(db: Db, g: GrantInput) {
   return storeDelegation(db, p, g, jws);
 }
 
-export async function revokeDelegation(db: Db, id: string, by: string, allowed: (d: any) => boolean) {
+export async function revokeDelegation(db: Db, id: string, by: string, allowed: (d: any) => boolean, lang: Lang) {
   return tx(db, async (c) => {
     const d = (await c.query('SELECT * FROM delegations WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (!d || !allowed(d)) throw httpError(404, 'not_found', 'No such delegation');
     if (d.revoked_at) return view(d);
     const { rows: [row] } = await c.query('UPDATE delegations SET revoked_at = now(), revoked_by = $2 WHERE id = $1 RETURNING *', [id, by]);
-    await emitEvent(c, 'mithaq.delegation.revoked', { subjects: [d.grantor, d.delegate], correlationId: id, data: { delegation_id: id } });
+    await emitEvent(c, 'mithaq.delegation.revoked', { subjects: [d.grantor, d.delegate], correlationId: id, data: { delegation_id: id }, lang });
     return view(row);
   });
 }
@@ -146,7 +147,7 @@ export function registerDelegations(app: FastifyInstance, db: Db): void {
     const s = await requireSession(req, ['citizen']);
     if (!isStrongRecentSignIn(s, RECENT_AUTH_SECONDS)) throw httpError(401, 'reauth_required', 'For your security, sign in again before creating a delegation');
     const b = req.body as { delegate_id: string; scopes: string[]; days: number };
-    return createDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: b.delegate_id.trim(), scopes: b.scopes, days: b.days, via: 'portal' });
+    return createDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: b.delegate_id.trim(), scopes: b.scopes, days: b.days, via: 'portal', lang: requestLang(req) });
   });
 
   app.delete('/api/identity/me/delegations/:id', {
@@ -154,7 +155,7 @@ export function registerDelegations(app: FastifyInstance, db: Db): void {
   }, async (req) => {
     const s = await requireSession(req, ['citizen']);
     const { id } = req.params as { id: string };
-    return revokeDelegation(db, id, s.sub, (d) => d.grantor === s.sub || d.delegate === s.sub);
+    return revokeDelegation(db, id, s.sub, (d) => d.grantor === s.sub || d.delegate === s.sub, requestLang(req));
   });
 
   // ---- Acting for someone ----
@@ -165,7 +166,7 @@ export function registerDelegations(app: FastifyInstance, db: Db): void {
     const s = await requireSession(req, ['citizen']);
     const d = await useDelegation(db, s, (req.params as { id: string }).id, ['assets.view', 'vehicles.renew']);
     const act = await issueActToken({ grantor: d.grantor, delegate: s.sub, scopes: d.scopes, delegationId: d.id, audience: 'property' });
-    const assets = await jisrCall({ target: 'property', method: 'GET', path: `/x/persons/${d.grantor}/assets`, purpose: 'delegated-service', subject: d.grantor, onBehalfOf: delegateTag(s.sub), act });
+    const assets = await jisrCall({ target: 'property', method: 'GET', path: `/x/persons/${d.grantor}/assets`, purpose: 'delegated-service', subject: d.grantor, onBehalfOf: delegateTag(s.sub), act, lang: requestLang(req) });
     return { delegation: view(d), assets };
   });
 
@@ -176,7 +177,7 @@ export function registerDelegations(app: FastifyInstance, db: Db): void {
     const { id, plate } = req.params as { id: string; plate: string };
     const d = await useDelegation(db, s, id, 'vehicles.renew');
     const act = await issueActToken({ grantor: d.grantor, delegate: s.sub, scopes: d.scopes, delegationId: d.id, audience: 'property' });
-    return jisrCall({ target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals`, purpose: 'delegated-service', subject: d.grantor, onBehalfOf: delegateTag(s.sub), act });
+    return jisrCall({ target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals`, purpose: 'delegated-service', subject: d.grantor, onBehalfOf: delegateTag(s.sub), act, lang: requestLang(req) });
   });
 
   // The owner renewing their own vehicle.
@@ -185,6 +186,6 @@ export function registerDelegations(app: FastifyInstance, db: Db): void {
   }, async (req) => {
     const s = await requireSession(req, ['citizen']);
     const { plate } = req.params as { plate: string };
-    return jisrCall({ target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals`, purpose: 'citizen-self-service', subject: s.sub, onBehalfOf: 'self' });
+    return jisrCall({ target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals`, purpose: 'citizen-self-service', subject: s.sub, onBehalfOf: 'self', lang: requestLang(req) });
   });
 }

@@ -1,10 +1,16 @@
 // Government news feed: every life event and registry change is also posted to the operator's Telegram chat
-// (same notifier and chat as the one-time codes), in short Arabic messages that start with "📢 خبر حكومي" —
-// codes start with "🔐 رمز تحقق", so the two are told apart at a glance.
+// (same notifier and chat as the one-time codes), in short messages under the heading "خبر حكومي" /
+// "Government notice" — codes carry the heading "رمز تحقق" / "Verification code", so the two are told
+// apart by their headings (no emoji: a government does not send emojis).
 //
 // Each message says what happened, to whom (name + national ID), who did it (the citizen, or the employee
 // ID) and when. Names are read from the Civil Registry through Jisr (purpose "news-feed", name only) — so
 // those reads show in each citizen's "who accessed my data", like every other read.
+//
+// LANGUAGE: every wording below exists in Arabic and in English, and the message is written in the
+// language the person's portal was using when they acted — the event carries it as a signed field
+// (`lang`, ar | en; see packages/shared/src/lang.ts). Events nobody triggered (a deadline passing, a
+// follow-up a ministry derives) carry the language of the action they came from, or the default.
 //
 // Delivery: messages are queued in feed_outbox (Mithaq's database) and sent one at a time, in order, as
 // structured fields: the notifier builds the text itself (packages/shared/src/telegram-text.ts). The
@@ -17,8 +23,8 @@
 //
 // New event types are covered automatically: an event without its own wording below gets a generic
 // message built from its label in event-policy.ts. Only the types in NOT_IN_FEED are left out.
-import { riyadhAr } from '#shared/time.ts';
-import { FEED_HEADING, feedText as renderFeed, feedRequestProblem, type FeedRequest } from '#shared/telegram-text.ts';
+import { feedText as renderFeed, feedRequestProblem, type FeedRequest } from '#shared/telegram-text.ts';
+import { asLang, defaultLang, isLang, type Lang } from '#shared/lang.ts';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
@@ -29,36 +35,39 @@ import type { SarabEvent } from '#shared/events.ts';
 import type { Bilingual } from '#shared/catalog.ts';
 import { DELEGATION_SCOPES } from '#shared/catalog.ts';
 
-export { FEED_HEADING };
-
 /** Not news: a code is sent on its own; counter-session steps and session control are access, not life events. */
 export const NOT_IN_FEED = new Set(['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action']);
 
 const TEST_TAG = /qa[0-9a-f]{6}/;
 const date = (d: unknown) => String(d ?? '').slice(0, 10);
-const utc = (d: string | Date) => riyadhAr(d);   // shown in Riyadh time
-const sex = (g: string) => (g === 'F' ? 'أنثى' : 'ذكر');
+const bi = (ar: string, en: string): Bilingual => ({ ar, en });
+const sex = (g: string) => (g === 'F' ? bi('أنثى', 'a girl') : bi('ذكر', 'a boy'));
+/** A bilingual value that came with the event (a city, a hospital, a job title), or an empty string. */
+const biOf = (v: unknown): Bilingual => {
+  const x = v as { ar?: unknown; en?: unknown } | null | undefined;
+  return bi(typeof x?.ar === 'string' ? x.ar : '', typeof x?.en === 'string' ? x.en : '');
+};
 
 // ---- Names (Civil Registry, through Jisr, name only; cached 10 minutes) ----
-const names = new Map<string, { name: string | null; at: number }>();
-async function nameOf(id: string): Promise<string | null> {
+const names = new Map<string, { name: Bilingual | null; at: number }>();
+async function nameOf(id: string): Promise<Bilingual | null> {
   const hit = names.get(id);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.name;
-  let name: string | null = null;
+  let name: Bilingual | null = null;
   try {
     const r = await jisrCall<{ name: Bilingual }>({ target: 'civil-registry', method: 'GET', path: `/x/persons/${id}/name`, purpose: 'news-feed', subject: id, onBehalfOf: 'self' });
-    name = r.name.ar;
+    name = r.name;
   } catch { /* unknown person (e.g. removed) — the ID alone is shown */ }
   names.set(id, { name, at: Date.now() });
   if (names.size > 5000) names.delete(names.keys().next().value!);
   return name;
 }
 
-interface Draft { title: string; people: string[]; lines?: string[]; by: string | null }
+interface Draft { title: Bilingual; people: string[]; lines?: Bilingual[]; by: Bilingual | null }
 
-function actorText(actor: unknown): string | null {
+function actorText(actor: unknown): Bilingual | null {
   const a = String(actor ?? '');
-  if (a.startsWith('employee:')) return `الموظف ${a.slice(9)}`;
+  if (a.startsWith('employee:')) return bi(`الموظف ${a.slice(9)}`, `employee ${a.slice(9)}`);
   return null;
 }
 
@@ -67,106 +76,231 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
   if (NOT_IN_FEED.has(e.type)) return null;
   const d = e.data ?? {};
   const emp = actorText(d.actor);
-  const citizen = (id: string) => `المواطن نفسه (${id})`;
+  const citizen = (id: string) => bi(`المواطن نفسه (${id})`, `the citizen themselves (${id})`);
+  const registryAuto = bi('السجل المدني (تلقائيًا)', 'Civil Registry (automatically)');
   switch (e.type) {
     case 'registry.person.registered':
-      return { title: '🆕 تسجيل مواطن جديد في السجل المدني', people: [d.national_id], by: emp };
+      return { title: bi('تسجيل مواطن جديد في السجل المدني', 'New citizen registered in the Civil Registry'), people: [d.national_id], by: emp };
     case 'mithaq.account.activated':
-      return { title: '✅ تفعيل حساب في ميثاق', people: e.subjects.slice(0, 1), by: citizen(e.subjects[0]!) };
+      return { title: bi('تفعيل حساب في ميثاق', 'Mithaq account activated'), people: e.subjects.slice(0, 1), by: citizen(e.subjects[0]!) };
     case 'registry.marriage.registered':
-      return { title: '💍 تسجيل زواج', people: d.spouses ?? e.subjects, lines: [`تاريخ الزواج: ${date(d.married_on)}`], by: emp };
+      return { title: bi('تسجيل زواج', 'Marriage registered'), people: d.spouses ?? e.subjects, lines: [bi(`تاريخ الزواج: ${date(d.married_on)}`, `Marriage date: ${date(d.married_on)}`)], by: emp };
     case 'registry.marriage.dissolved':
-      return { title: '📄 تسجيل طلاق', people: d.spouses ?? e.subjects, lines: [`تاريخ الطلاق: ${date(d.divorced_on)}`], by: emp };
-    case 'health.birth.notified':
-      return { title: '🏥 إبلاغ المستشفى عن ولادة', people: [d.mother_id, d.father_id].filter(Boolean), lines: [`المولود: ${sex(d.child_gender)}، بتاريخ ${date(d.birth_date)}`, ...(d.hospital ? [`المستشفى: ${d.hospital.ar}`] : [])], by: emp };
-    case 'registry.birth.awaiting_name':
-      return { title: '⏳ السجل المدني بانتظار اسم المولود', people: [d.mother_id, d.father_id].filter(Boolean), lines: [`المهلة حتى ${date(d.name_deadline)}`], by: 'السجل المدني (تلقائيًا)' };
-    case 'registry.birth.name_proposed':
-      return { title: '✏️ اقتراح اسم للمولود', people: e.subjects, lines: [`الاسم المقترح: ${d.given_name?.ar ?? ''}`, d.awaiting ? `بانتظار تأكيد ${d.awaiting}` : 'يؤكده مقترِحه وحده'], by: citizen(d.proposed_by) };
-    case 'registry.birth.named':
+      return { title: bi('تسجيل طلاق', 'Divorce registered'), people: d.spouses ?? e.subjects, lines: [bi(`تاريخ الطلاق: ${date(d.divorced_on)}`, `Divorce date: ${date(d.divorced_on)}`)], by: emp };
+    case 'health.birth.notified': {
+      const g = sex(d.child_gender);
+      const h = biOf(d.hospital);
       return {
-        title: '👶 اعتماد اسم المولود', people: e.subjects, lines: [`الاسم: ${d.given_name?.ar ?? ''} ${d.family_name?.ar ?? ''}`.trim()],
-        by: d.how === 'deadline' ? 'السجل المدني (انتهت المهلة فاعتُمد الاسم المقترح)' : citizen(d.confirmed_by),
+        title: bi('إبلاغ المستشفى عن ولادة', 'Hospital reported a birth'),
+        people: [d.mother_id, d.father_id].filter(Boolean),
+        lines: [bi(`المولود: ${g.ar}، بتاريخ ${date(d.birth_date)}`, `Baby: ${g.en}, born ${date(d.birth_date)}`), ...(d.hospital ? [bi(`المستشفى: ${h.ar}`, `Hospital: ${h.en}`)] : [])],
+        by: emp,
       };
+    }
+    case 'registry.birth.awaiting_name':
+      return {
+        title: bi('السجل المدني بانتظار اسم المولود', 'The Civil Registry is waiting for the baby’s name'),
+        people: [d.mother_id, d.father_id].filter(Boolean),
+        lines: [bi(`المهلة حتى ${date(d.name_deadline)}`, `Deadline: ${date(d.name_deadline)}`)],
+        by: registryAuto,
+      };
+    case 'registry.birth.name_proposed': {
+      const n = biOf(d.given_name);
+      return {
+        title: bi('اقتراح اسم للمولود', 'A name was proposed for the baby'),
+        people: e.subjects,
+        lines: [
+          bi(`الاسم المقترح: ${n.ar}`, `Proposed name: ${n.en}`),
+          d.awaiting ? bi(`بانتظار تأكيد ${d.awaiting}`, `Waiting for ${d.awaiting} to confirm`) : bi('يؤكده مقترِحه وحده', 'The parent who proposed it confirms it alone'),
+        ],
+        by: citizen(d.proposed_by),
+      };
+    }
+    case 'registry.birth.named': {
+      const g = biOf(d.given_name);
+      const f = biOf(d.family_name);
+      return {
+        title: bi('اعتماد اسم المولود', 'The baby’s name is final'),
+        people: e.subjects,
+        lines: [bi(`الاسم: ${`${g.ar} ${f.ar}`.trim()}`, `Name: ${`${g.en} ${f.en}`.trim()}`)],
+        by: d.how === 'deadline'
+          ? bi('السجل المدني (انتهت المهلة فاعتُمد الاسم المقترح)', 'Civil Registry (the deadline passed, so the proposed name stands)')
+          : citizen(d.confirmed_by),
+      };
+    }
     case 'registry.person.born':
-      return { title: '📜 تسجيل مولود في السجل المدني', people: [d.national_id, d.mother_id, d.father_id].filter(Boolean), lines: ['صدر رقم الهوية الوطنية للمولود'], by: 'السجل المدني (تلقائيًا بعد اعتماد الاسم)' };
+      return {
+        title: bi('تسجيل مولود في السجل المدني', 'Baby registered in the Civil Registry'),
+        people: [d.national_id, d.mother_id, d.father_id].filter(Boolean),
+        lines: [bi('صدر رقم الهوية الوطنية للمولود', 'The baby now has a national ID number')],
+        by: bi('السجل المدني (تلقائيًا بعد اعتماد الاسم)', 'Civil Registry (automatically, once the name was final)'),
+      };
     case 'registry.birth.name_overdue':
-      return { title: '⏰ انتهت مهلة تسمية مولود', people: e.subjects, lines: ['لم يُقترح اسم بعد — ما زال بإمكان الوالدين التسمية'], by: 'السجل المدني (تلقائيًا)' };
+      return {
+        title: bi('انتهت مهلة تسمية مولود', 'The deadline to name a baby has passed'),
+        people: e.subjects,
+        lines: [bi('لم يُقترح اسم بعد — ما زال بإمكان الوالدين التسمية', 'No name has been proposed yet — the parents can still choose one')],
+        by: registryAuto,
+      };
     case 'health.record.opened':
-      return { title: '🩺 فتح ملف صحي للمولود', people: [d.national_id], lines: ['سُجّلت لقاحات الولادة'], by: 'وزارة الصحة (تلقائيًا)' };
+      return {
+        title: bi('فتح ملف صحي للمولود', 'Health record opened for the baby'),
+        people: [d.national_id],
+        lines: [bi('سُجّلت لقاحات الولادة', 'The birth vaccinations were recorded')],
+        by: bi('وزارة الصحة (تلقائيًا)', 'Ministry of Health (automatically)'),
+      };
     case 'labor.benefit.awarded':
-      return { title: '💰 منح إعانة طفل', people: [d.payee_id, d.child_id].filter(Boolean), lines: [`${d.monthly_amount} دينار سرابي شهريًا، دون طلب`], by: 'التأمينات الاجتماعية (تلقائيًا)' };
-    case 'registry.address.changed':
-      return { title: '🏠 تغيير عنوان', people: [d.national_id ?? e.subjects[0]], lines: [`المدينة الجديدة: ${d.city?.ar ?? ''}`], by: emp };
+      return {
+        title: bi('منح إعانة طفل', 'Child benefit awarded'),
+        people: [d.payee_id, d.child_id].filter(Boolean),
+        lines: [bi(`${d.monthly_amount} دينار سرابي شهريًا، دون طلب`, `${d.monthly_amount} Sarabi dinars a month, without an application`)],
+        by: bi('التأمينات الاجتماعية (تلقائيًا)', 'Social Insurance (automatically)'),
+      };
+    case 'registry.address.changed': {
+      const c = biOf(d.city);
+      return { title: bi('تغيير عنوان', 'Address changed'), people: [d.national_id ?? e.subjects[0]], lines: [bi(`المدينة الجديدة: ${c.ar}`, `New city: ${c.en}`)], by: emp };
+    }
     case 'registry.family.changed': {
-      const what: Record<string, string> = { marital_status: 'تصحيح الحالة الاجتماعية', parents: 'تغيير الأب أو الأم المسجَّل', child_linked: 'ربط طفل بوالده/والدته', child_unlinked: 'إزالة ربط طفل' };
-      return { title: '👪 تحديث روابط عائلية', people: e.subjects, lines: [what[d.change] ?? d.change], by: emp };
+      const what: Record<string, Bilingual> = {
+        marital_status: bi('تصحيح الحالة الاجتماعية', 'Marital status corrected'),
+        parents: bi('تغيير الأب أو الأم المسجَّل', 'Registered mother or father changed'),
+        child_linked: bi('ربط طفل بوالده/والدته', 'A child was linked to a parent'),
+        child_unlinked: bi('إزالة ربط طفل', 'A child link was removed'),
+      };
+      return { title: bi('تحديث روابط عائلية', 'Family links updated'), people: e.subjects, lines: [what[d.change] ?? bi(String(d.change), String(d.change))], by: emp };
     }
     case 'education.record.changed': {
-      const lv = d.level_name?.ar ? `${d.level_name.ar}${d.graduation_year ? ` (${d.graduation_year})` : ''}` : '';
-      const what: Record<string, [string, string]> = {
-        'degree.added': ['🎓 مؤهل جديد', lv], 'degree.updated': ['🎓 تصحيح مؤهل', lv], 'degree.removed': ['🎓 حذف مؤهل', lv],
-        'enrollment.set': ['🎒 تسجيل دراسة حالية', ''], 'enrollment.ended': ['🎒 انتهاء دراسة حالية', ''],
+      const n = biOf(d.level_name);
+      const year = d.graduation_year ? ` (${d.graduation_year})` : '';
+      const lv = n.ar ? bi(`${n.ar}${year}`, `${n.en}${year}`) : null;
+      const what: Record<string, [Bilingual, Bilingual | null]> = {
+        'degree.added': [bi('مؤهل جديد', 'New qualification'), lv],
+        'degree.updated': [bi('تصحيح مؤهل', 'Qualification corrected'), lv],
+        'degree.removed': [bi('حذف مؤهل', 'Qualification removed'), lv],
+        'enrollment.set': [bi('تسجيل دراسة حالية', 'Current studies recorded'), null],
+        'enrollment.ended': [bi('انتهاء دراسة حالية', 'Current studies ended'), null],
       };
-      const [title, line] = what[d.action] ?? ['🎓 تحديث السجل التعليمي', ''];
+      const [title, line] = what[d.action] ?? [bi('تحديث السجل التعليمي', 'Education record updated'), null];
       return { title, people: e.subjects, lines: line ? [line] : [], by: emp };
     }
     case 'labor.employment.changed': {
-      const job = [d.job_title?.ar, d.job_employer?.ar].filter(Boolean).join(' — ');
-      const what: Record<string, string> = { 'job.added': '💼 وظيفة جديدة', 'job.ended': '📤 انتهاء وظيفة', 'job.updated': '💼 تعديل وظيفة', 'job.removed': '💼 حذف وظيفة', 'status.set': '💼 تغيير الوضع الوظيفي' };
-      return { title: what[d.action] ?? '💼 تحديث سجل العمل', people: e.subjects, lines: [...(job ? [job] : []), ...(d.action === 'job.ended' && d.end_date ? [`آخر يوم: ${date(d.end_date)}`] : []), `جهة العمل الحالية: ${d.employer?.ar ?? 'لا يوجد'}`], by: emp };
+      const t = biOf(d.job_title);
+      const em = biOf(d.job_employer);
+      const job = bi([t.ar, em.ar].filter(Boolean).join(' — '), [t.en, em.en].filter(Boolean).join(' — '));
+      const employer = biOf(d.employer);
+      const what: Record<string, Bilingual> = {
+        'job.added': bi('وظيفة جديدة', 'New job'),
+        'job.ended': bi('انتهاء وظيفة', 'Job ended'),
+        'job.updated': bi('تعديل وظيفة', 'Job corrected'),
+        'job.removed': bi('حذف وظيفة', 'Job removed'),
+        'status.set': bi('تغيير الوضع الوظيفي', 'Employment status changed'),
+      };
+      return {
+        title: what[d.action] ?? bi('تحديث سجل العمل', 'Employment record updated'),
+        people: e.subjects,
+        lines: [
+          ...(job.ar || job.en ? [job] : []),
+          ...(d.action === 'job.ended' && d.end_date ? [bi(`آخر يوم: ${date(d.end_date)}`, `Last day: ${date(d.end_date)}`)] : []),
+          bi(`جهة العمل الحالية: ${employer.ar || 'لا يوجد'}`, `Current employer: ${employer.en || 'none'}`),
+        ],
+        by: emp,
+      };
     }
     case 'property.vehicle.registered':
-      return { title: '🚗 تسجيل مركبة', people: e.subjects, lines: [`${d.make} ${d.model} ${d.year} — اللوحة ${d.plate}`], by: emp };
+      return {
+        title: bi('تسجيل مركبة', 'Vehicle registered'), people: e.subjects,
+        lines: [bi(`${d.make} ${d.model} ${d.year} — اللوحة ${d.plate}`, `${d.make} ${d.model} ${d.year} — plate ${d.plate}`)], by: emp,
+      };
     case 'property.vehicle.transferred':
-      return { title: '🔁 نقل ملكية مركبة', people: [d.from_id, d.to_id].filter(Boolean), lines: [`${d.make} ${d.model} — اللوحة ${d.plate}`, `من ${d.from_id} إلى ${d.to_id}`], by: emp };
+      return {
+        title: bi('نقل ملكية مركبة', 'Vehicle ownership transferred'), people: [d.from_id, d.to_id].filter(Boolean),
+        lines: [
+          bi(`${d.make} ${d.model} — اللوحة ${d.plate}`, `${d.make} ${d.model} — plate ${d.plate}`),
+          bi(`من ${d.from_id} إلى ${d.to_id}`, `from ${d.from_id} to ${d.to_id}`),
+        ],
+        by: emp,
+      };
     case 'property.vehicle.renewed': {
       const by = d.via === 'records' ? emp
-        : String(d.on_behalf_of ?? '').startsWith('employee:') ? `الموظف ${d.renewed_by} (في مركز خدمة)`
-          : d.on_behalf_of === 'self' ? citizen(d.renewed_by) : `المفوَّض ${d.renewed_by} نيابةً عن المالك`;
-      return { title: '🔄 تجديد رخصة سير', people: e.subjects, lines: [`${d.make} ${d.model} — اللوحة ${d.plate}`, `سارية حتى ${date(d.new_expiry)}`], by };
+        : String(d.on_behalf_of ?? '').startsWith('employee:') ? bi(`الموظف ${d.renewed_by} (في مركز خدمة)`, `employee ${d.renewed_by} (at a service centre)`)
+          : d.on_behalf_of === 'self' ? citizen(d.renewed_by) : bi(`المفوَّض ${d.renewed_by} نيابةً عن المالك`, `${d.renewed_by}, the delegate acting for the owner`);
+      return {
+        title: bi('تجديد رخصة سير', 'Vehicle registration renewed'), people: e.subjects,
+        lines: [
+          bi(`${d.make} ${d.model} — اللوحة ${d.plate}`, `${d.make} ${d.model} — plate ${d.plate}`),
+          bi(`سارية حتى ${date(d.new_expiry)}`, `Valid until ${date(d.new_expiry)}`),
+        ],
+        by,
+      };
     }
     case 'property.record.changed': {
-      const what: Record<string, string> = { 'vehicle.deregistered': `🚫 إلغاء تسجيل مركبة (${d.plate ?? ''})`, 'property.added': `🏘️ تسجيل صك عقار ${d.deed_no ?? ''}`, 'property.updated': `🏘️ تصحيح صك عقار ${d.deed_no ?? ''}`, 'property.removed': `🏘️ حذف صك عقار ${d.deed_no ?? ''}` };
-      return { title: what[d.action] ?? '🏘️ تحديث سجل العقارات والمركبات', people: e.subjects, by: emp };
+      const deed = d.deed_no ?? '';
+      const what: Record<string, Bilingual> = {
+        'vehicle.deregistered': bi(`إلغاء تسجيل مركبة (${d.plate ?? ''})`, `Vehicle deregistered (${d.plate ?? ''})`),
+        'property.added': bi(`تسجيل صك عقار ${deed}`, `Property deed ${deed} registered`),
+        'property.updated': bi(`تصحيح صك عقار ${deed}`, `Property deed ${deed} corrected`),
+        'property.removed': bi(`حذف صك عقار ${deed}`, `Property deed ${deed} removed`),
+      };
+      return { title: what[d.action] ?? bi('تحديث سجل العقارات والمركبات', 'Property and vehicles record updated'), people: e.subjects, by: emp };
     }
-    case 'health.record.updated':
-      return { title: d.action === 'clinic.reassigned' ? '🩺 تغيير المركز الصحي بعد تغيّر العنوان' : '🩺 تحديث ملف صحي', people: e.subjects, lines: d.action === 'clinic.reassigned' ? [d.clinic?.ar ?? ''] : ['(دون تفاصيل طبية)'], by: d.action === 'clinic.reassigned' ? 'وزارة الصحة (تلقائيًا)' : emp };
+    case 'health.record.updated': {
+      const reassigned = d.action === 'clinic.reassigned';
+      const clinic = biOf(d.clinic);
+      return {
+        title: reassigned ? bi('تغيير المركز الصحي بعد تغيّر العنوان', 'Health centre changed after the address changed') : bi('تحديث ملف صحي', 'Health record updated'),
+        people: e.subjects,
+        lines: reassigned ? [clinic] : [bi('(دون تفاصيل طبية)', '(no medical details)')],
+        by: reassigned ? bi('وزارة الصحة (تلقائيًا)', 'Ministry of Health (automatically)') : emp,
+      };
+    }
     case 'mithaq.delegation.granted':
     case 'mithaq.delegation.revoked': {
       const g = (await db.query('SELECT grantor, delegate, scopes, created_by, revoked_by FROM delegations WHERE id = $1', [d.delegation_id])).rows[0];
       if (!g) return null;
       const granted = e.type === 'mithaq.delegation.granted';
-      const scopes = (g.scopes as string[]).map((s) => DELEGATION_SCOPES[s]?.label.ar ?? s).join('، ');
+      const scopes = bi(
+        (g.scopes as string[]).map((s) => DELEGATION_SCOPES[s]?.label.ar ?? s).join('، '),
+        (g.scopes as string[]).map((s) => DELEGATION_SCOPES[s]?.label.en ?? s).join(', '),
+      );
       const by = granted
-        ? (g.created_by ? `الموظف ${g.created_by} (في مركز خدمة، بحضور المواطن)` : citizen(g.grantor))
+        ? (g.created_by ? bi(`الموظف ${g.created_by} (في مركز خدمة، بحضور المواطن)`, `employee ${g.created_by} (at a service centre, with the citizen present)`) : citizen(g.grantor))
         : (String(g.revoked_by ?? '').startsWith('employee:') ? actorText(g.revoked_by) : citizen(g.revoked_by ?? g.grantor));
-      return { title: granted ? '🤝 منح تفويض' : '✋ إلغاء تفويض', people: [g.grantor, g.delegate], lines: [`الصلاحيات: ${scopes}`, `الموكِّل ${g.grantor} ← المفوَّض ${g.delegate}`], by };
+      return {
+        title: granted ? bi('منح تفويض', 'Delegation granted') : bi('إلغاء تفويض', 'Delegation revoked'),
+        people: [g.grantor, g.delegate],
+        lines: [
+          bi(`الصلاحيات: ${scopes.ar}`, `Permissions: ${scopes.en}`),
+          bi(`الموكِّل: ${g.grantor}، المفوَّض: ${g.delegate}`, `Grantor: ${g.grantor}, delegate: ${g.delegate}`),
+        ],
+        by,
+      };
     }
     default: {
       // Any event type added later: its label from the event policy.
-      const label = EVENT_TYPES[e.type]?.label.ar ?? e.type;
-      return { title: `🔔 ${label}`, people: e.subjects, by: emp };
+      const label = EVENT_TYPES[e.type]?.label ?? bi(e.type, e.type);
+      return { title: label, people: e.subjects, by: emp };
     }
   }
 }
 
 /** One line of wording for the notifier: no control characters or newlines (the notifier refuses them). */
-const clip = (v: unknown, max: number) => String(v ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const clip = (v: unknown, max: number) => String(v ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}‎‏‪-‮⁦-⁩]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** The message (structured, for the notifier, which builds the text) and its text, with names looked up.
- *  Returns null when the event is not news. */
+ *  Everything is picked in the event's language. Returns null when the event is not news. */
 export async function feedText(db: Db, e: SarabEvent): Promise<{ text: string; payload: FeedRequest; test: boolean } | null> {
   const dr = await draft(db, e);
   if (!dr) return null;
+  const lang: Lang = asLang(e.lang);
   const people = [...new Set(dr.people.filter((x): x is string => typeof x === 'string' && /^1\d{9}$/.test(x)))].slice(0, 4);
-  const named = await Promise.all(people.map(async (id) => ({ id, name: await nameOf(id) })));
+  const named = await Promise.all(people.map(async (id) => ({ id, name: (await nameOf(id))?.[lang] ?? null })));
   const payload: FeedRequest = {
-    title: clip(dr.title, 120) || 'خبر',
+    title: clip(dr.title[lang], 120) || (lang === 'ar' ? 'خبر' : 'Notice'),
     people: named.map((p) => ({ id: p.id, name: p.name ? clip(p.name, 80) || null : null })),
-    lines: (dr.lines ?? []).map((l) => clip(l, 200)).filter(Boolean).slice(0, 8),
-    by: dr.by ? clip(dr.by, 120) || null : null,
+    lines: (dr.lines ?? []).map((l) => clip(l[lang], 200)).filter(Boolean).slice(0, 8),
+    by: dr.by ? clip(dr.by[lang], 120) || null : null,
     at: new Date(e.at).toISOString(),
+    lang,
   };
   const problem = feedRequestProblem(payload);
   if (problem) throw new Error(`news feed: message for ${e.type} would be refused (${problem})`);
@@ -202,9 +336,12 @@ export function startFeedPump(db: Db, log: { error: (o: object, m: string) => vo
         const m = (await db.query("SELECT id, payload, attempts, next_at <= now() AS due FROM feed_outbox WHERE status = 'queued' ORDER BY id LIMIT 1")).rows[0];
         if (!m || !m.due) return; // keep the order: the oldest message goes first, even when it has to wait
         if (!m.payload) { await db.query("UPDATE feed_outbox SET status = 'mocked', last_error = 'queued before structured messages: not sent' WHERE id = $1", [m.id]); continue; }
+        // A message queued before messages carried a language (or with anything else in that field) is
+        // sent in the default language rather than refused by the notifier.
+        const payload = isLang(m.payload.lang) ? m.payload : { ...m.payload, lang: defaultLang() };
         let status = 0, retryAfter = 0;
         try {
-          const r = await fetch(`${process.env.NOTIFIER_URL}/feed`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-notifier-key': process.env.NOTIFIER_KEY ?? '' }, body: JSON.stringify(m.payload), signal: AbortSignal.timeout(20_000) });
+          const r = await fetch(`${process.env.NOTIFIER_URL}/feed`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-notifier-key': process.env.NOTIFIER_KEY ?? '' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000) });
           status = r.status;
           if (r.status === 429) retryAfter = Number((await r.json().catch(() => ({})))?.retry_after) || 5;
         } catch { status = 0; }

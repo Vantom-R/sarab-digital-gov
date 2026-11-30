@@ -12,7 +12,8 @@ import { createReadStream, mkdtempSync, readFileSync, readdirSync, rmSync, statS
 import { join } from 'node:path';
 import pg from 'pg';
 import { postDocument } from './notify.ts';
-import { riyadh, riyadhAr } from '#shared/time.ts';
+import { riyadh, riyadhIn } from '#shared/time.ts';
+import { OPS_LANG, tr } from './text.ts';
 
 export const DATABASES = [
   { name: 'jisr', host: 'jisr-db', env: 'JISR_DB_PASSWORD' },
@@ -143,13 +144,13 @@ export async function runBackup(opts: { upload?: boolean } = {}): Promise<Backup
     if (opts.upload !== false) {
       for (const [i, p] of parts.entries()) {
         const caption = [
-          `Sarab — ${riyadhAr(manifest.created_at)}`,
-          `الجزء ${i + 1} من ${parts.length} | part ${i + 1}/${parts.length}`,
-          `${DATABASES.length} قواعد بيانات، ${rows} سجل | ${DATABASES.length} databases, ${rows} rows, + secrets/`,
-          `الحجم | size: ${(size / 1024 / 1024).toFixed(2)} MB`,
-          `SHA-256 (whole file): ${sha256}`,
-          ...(parts.length > 1 ? [`SHA-256 (this part): ${p.sha256}`, 'cat part* > file'] : []),
-          'فك التشفير يحتاج مفتاح age المحفوظ خارج تيليجرام | decrypt with the age key kept outside Telegram',
+          `${OPS_LANG === 'ar' ? 'سَراب' : 'Sarab'} — ${riyadhIn(manifest.created_at, OPS_LANG)}`,
+          tr({ ar: `الجزء ${i + 1} من ${parts.length}`, en: `Part ${i + 1} of ${parts.length}` }),
+          tr({ ar: `${DATABASES.length} قاعدة بيانات، ${rows} سجل، ومجلد secrets/`, en: `${DATABASES.length} databases, ${rows} rows, + secrets/` }),
+          tr({ ar: `الحجم: ${(size / 1024 / 1024).toFixed(2)} ميغابايت`, en: `Size: ${(size / 1024 / 1024).toFixed(2)} MB` }),
+          `SHA-256 (${tr({ ar: 'الملف كاملًا', en: 'whole file' })}): ${sha256}`,
+          ...(parts.length > 1 ? [`SHA-256 (${tr({ ar: 'هذا الجزء', en: 'this part' })}): ${p.sha256}`, 'cat part* > file'] : []),
+          tr({ ar: 'فك التشفير يحتاج مفتاح age المحفوظ خارج تيليجرام', en: 'Decrypt with the age key kept outside Telegram' }),
         ].join('\n');
         await postDocument(p.file, p.file.slice(OUT.length + 1), caption);
       }

@@ -15,7 +15,11 @@ import { postText } from './notify.ts';
 import { anchorText, silentAnchorText, checkChain, fetchHead, loadAnchors, recordAnchor } from './anchor.ts';
 import { load, save } from './state.ts';
 import { heartbeat, monitorTick, reportText, snapshot } from './monitor.ts';
-import { hhmmToMinutes, riyadhAr, riyadhDay, riyadhMinutes } from '#shared/time.ts';
+import { hhmmToMinutes, riyadhDay, riyadhIn, riyadhMinutes } from '#shared/time.ts';
+import { OPS_LANG, tr } from './text.ts';
+
+/** Ops messages are not caused by a person: one language, and the time stamp in it too. */
+const now = () => riyadhIn(Date.now(), OPS_LANG);
 
 const BACKUP_AT = hhmmToMinutes(process.env.BACKUP_AT_RIYADH ?? '03:30');
 const ANCHOR_POST_AT = hhmmToMinutes(process.env.ANCHOR_POST_AT_RIYADH ?? '09:00');
@@ -40,7 +44,7 @@ export async function backupJob(reason: string): Promise<void> {
     save('backup', { last_ok: Date.now(), failures: 0, alerted_at: 0, last: { name: r.name, size: r.size, parts: r.parts.length, rows: r.rows, seconds: r.seconds } });
     status.backup = { ok: true, at: new Date().toISOString(), name: r.name };
     console.log(`ops: backup ${r.name} done (${reason}): ${(r.size / 1024 / 1024).toFixed(2)} MB, ${r.parts.length} part(s), ${r.rows} rows, ${r.seconds} s`);
-    if (st.alerted_at) await postText('/alert', { resolved: true, text: `النسخ الاحتياطي يعمل من جديد | Backup works again\n${riyadhAr(Date.now())}` }).catch(() => {});
+    if (st.alerted_at) await postText('/alert', { resolved: true, text: `${tr({ ar: 'النسخ الاحتياطي يعمل من جديد', en: 'Backup works again' })}\n${now()}` }).catch(() => {});
   } catch (e) {
     const failures = st.failures + 1;
     backupRetryAt = Date.now() + 30 * 60_000;
@@ -49,7 +53,10 @@ export async function backupJob(reason: string): Promise<void> {
     // First failure: at once. Still failing: a reminder at most once a day (retries continue every 30 min).
     let alerted_at = st.alerted_at;
     if (!alerted_at || Date.now() - alerted_at > DAY) {
-      await postText('/alert', { text: `فشل النسخ الاحتياطي | Backup FAILED (attempt ${failures})\n${(e as Error).message.slice(0, 400)}\nتُعاد المحاولة كل 30 دقيقة دون رسائل جديدة | retrying every 30 min, quietly\n${riyadhAr(Date.now())}` }).catch((x) => console.error(`ops: ${x.message}`));
+      await postText('/alert', { text: tr({
+        ar: `فشل النسخ الاحتياطي (المحاولة ${failures})\n${(e as Error).message.slice(0, 400)}\nتُعاد المحاولة كل 30 دقيقة دون رسائل جديدة\n${now()}`,
+        en: `Backup FAILED (attempt ${failures})\n${(e as Error).message.slice(0, 400)}\nRetrying every 30 min, quietly\n${now()}`,
+      }) }).catch((x) => console.error(`ops: ${x.message}`));
       alerted_at = Date.now();
     }
     save('backup', { ...st, failures, alerted_at });
@@ -74,7 +81,7 @@ export async function anchorJob(): Promise<void> {
   const fail = async (key: string, text: string) => {
     // A new problem alerts at once; the same problem again at most once a day.
     if (key !== st.failing || Date.now() - st.alerted_at > DAY) {
-      await postText('/alert', { text: `${text}\n${riyadhAr(Date.now())}` }).catch(() => {});
+      await postText('/alert', { text: `${text}\n${now()}` }).catch(() => {});
       save('anchor', { ...st, failing: key, alerted_at: Date.now() });
     } else save('anchor', { ...st, failing: key });
   };
@@ -83,7 +90,10 @@ export async function anchorJob(): Promise<void> {
     const check = await checkChain(loadAnchors(), head);
     if (!check.ok) {
       // A failed check is never anchored (it would vouch for a rewritten log).
-      await fail(check.problems.join('|'), `سجل التدقيق لا يطابق المراسي | AUDIT CHAIN CHECK FAILED\n${check.problems.slice(0, 6).join('\n').slice(0, 1100)}`);
+      await fail(check.problems.join('|'), tr({
+        ar: `سجل التدقيق لا يطابق المراسي\n${check.problems.slice(0, 6).join('\n').slice(0, 1100)}`,
+        en: `AUDIT CHAIN CHECK FAILED\n${check.problems.slice(0, 6).join('\n').slice(0, 1100)}`,
+      }));
       status.anchor = { ok: false, at: new Date().toISOString(), problems: check.problems };
       return;
     }
@@ -98,14 +108,17 @@ export async function anchorJob(): Promise<void> {
       // server's anchor file can then hide at most the last hour, not the last day.
       await postText('/anchor', { text: silentAnchorText(head), silent: true });
     }
-    if (st.failing) await postText('/alert', { resolved: true, text: `سجل التدقيق سليم من جديد | Audit chain check passes again\n${riyadhAr(Date.now())}` }).catch(() => {});
+    if (st.failing) await postText('/alert', { resolved: true, text: `${tr({ ar: 'سجل التدقيق سليم من جديد', en: 'Audit chain check passes again' })}\n${now()}` }).catch(() => {});
     save('anchor', { last_at: Date.now(), failing: '', alerted_at: 0, posted_day });
     status.anchor = { ok: true, at: new Date().toISOString(), seq: head.seq, anchors_checked: check.checked };
     console.log(`ops: audit anchor #${head.seq} recorded and posted${posted_day === today && st.posted_day !== today ? ' (daily message)' : ' (silently)'} (${check.entries} entries verified, ${check.checked} anchors match)`);
   } catch (e) {
     console.error(`ops: audit anchor failed: ${(e as Error).message}`);
     status.anchor = { ok: false, at: new Date().toISOString(), error: (e as Error).message };
-    await fail(`error:${(e as Error).message}`, `تعذّر أخذ مرساة سجل التدقيق | Audit anchor could not be taken\n${(e as Error).message.slice(0, 400)}`);
+    await fail(`error:${(e as Error).message}`, tr({
+      ar: `تعذّر أخذ مرساة سجل التدقيق\n${(e as Error).message.slice(0, 400)}`,
+      en: `Audit anchor could not be taken\n${(e as Error).message.slice(0, 400)}`,
+    }));
   } finally {
     anchorRunning = false;
   }

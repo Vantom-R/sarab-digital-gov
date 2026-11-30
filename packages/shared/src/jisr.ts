@@ -9,6 +9,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { loadOwnKey, memberPublicKey, randomId, sha256 } from './crypto.ts';
 import { httpError } from './http.ts';
+import { asLang, type Lang } from './lang.ts';
 
 export interface JisrCall {
   target: string;
@@ -23,6 +24,8 @@ export interface JisrCall {
   onBehalfOf?: string;
   /** Mithaq-signed act-as token when a delegate acts for someone (purpose delegated-service) */
   act?: string;
+  /** The portal language of the person who asked (ar | en): the target writes its messages in it */
+  lang?: Lang;
   body?: unknown;
 }
 
@@ -37,6 +40,7 @@ export interface JisrRequestClaims {
   consent_id?: string;
   on_behalf_of?: string;
   act?: string;
+  lang?: Lang;
   body_sha256: string;
   jti: string;
 }
@@ -60,6 +64,7 @@ export async function jisrCall<T = any>(call: JisrCall): Promise<T> {
     consent_id: call.consentId,
     on_behalf_of: call.onBehalfOf,
     act: call.act,
+    lang: call.lang === undefined ? undefined : asLang(call.lang),
     body_sha256: bodyHash(raw),
     jti: randomId(),
   };
@@ -122,6 +127,8 @@ export interface JisrContext {
   consentId?: string;
   onBehalfOf?: string;
   act?: string;
+  /** The portal language of the person who caused this request: what the target writes its messages in. */
+  lang: Lang;
 }
 
 declare module 'fastify' {
@@ -182,6 +189,8 @@ export async function installJisrGuard(app: FastifyInstance): Promise<void> {
       consentId: payload.consent_id,
       onBehalfOf: payload.on_behalf_of,
       act: payload.act,
+      // Jisr only forwards "ar" or "en"; anything else never reaches here, and no language means the default.
+      lang: asLang(payload.lang),
     };
   });
 }

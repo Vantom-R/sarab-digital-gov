@@ -1,4 +1,9 @@
 // Thin client for the public APIs. The browser authenticates with an HttpOnly session cookie.
+//
+// Every request carries the portal language (header x-sarab-lang: ar | en). The services pass it on — to
+// Jisr, and on the event bus — so a Telegram message caused by this action (a one-time code, a news-feed
+// message) is written in the language the person is reading. See packages/shared/src/lang.ts.
+import { currentLang } from './i18n.tsx';
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -15,7 +20,11 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const res = await fetch(path, {
     method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
     credentials: 'same-origin',
-    headers: opts.body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
+    headers: {
+      accept: 'application/json',
+      'x-sarab-lang': currentLang(),
+      ...(opts.body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   const text = await res.text();

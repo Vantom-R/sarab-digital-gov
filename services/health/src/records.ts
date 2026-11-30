@@ -9,6 +9,7 @@ import { tx } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
 import { jisrCall, requireJisr } from '#shared/jisr.ts';
 import { emitEvent, onEvents } from '#shared/events.ts';
+import type { Lang } from '#shared/lang.ts';
 import { CITIES } from '#shared/seed.ts';
 import { BLOOD_TYPES, CLINICS, failIf, HEALTH_ALLERGIES, HEALTH_CONDITIONS, idx, isDate, recordParams, requireRecordStaff, todayIso, VACCINES } from '#shared/records.ts';
 
@@ -37,10 +38,12 @@ async function read(q: Db | PoolClient, id: string) {
 export function registerRecords(app: FastifyInstance, db: Db): void {
   const tags = ['record maintenance (via Jisr only)'];
   const sec = [{ jisr: [] }];
-  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId })); };
-  const change = async (c: PoolClient, id: string, action: string, actor: string, requestId: string) => {
+  // `lang` travels with the Jisr request: the event (and so the news-feed message) is written in the
+  // language the employee's portal was using.
+  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId, lang: ctx.lang })); };
+  const change = async (c: PoolClient, id: string, action: string, actor: string, requestId: string, lang: Lang) => {
     await c.query('INSERT INTO record_changes (national_id, action, actor, jisr_request_id) VALUES ($1,$2,$3,$4)', [id, action, actor, requestId]);
-    await emitEvent(c, 'health.record.updated', { subjects: [id], correlationId: requestId, data: { actor, action } });
+    await emitEvent(c, 'health.record.updated', { subjects: [id], correlationId: requestId, data: { actor, action }, lang });
   };
 
   app.get('/x/records/persons/:id', { schema: { tags, security: sec, summary: 'The health summary and recent changes (who and when, not what)', params: recordParams() } }, async (req) => {
@@ -58,14 +61,14 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { blood_type: string; allergy_indices: number[]; condition_indices: number[]; clinic_index: number; organ_donor: boolean };
     await tx(db, async (c) => {
       const ins = await c.query(
         `INSERT INTO health_records (national_id, blood_type, allergies, chronic_conditions, primary_clinic, organ_donor) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (national_id) DO UPDATE SET blood_type=$2, allergies=$3, chronic_conditions=$4, primary_clinic=$5, organ_donor=$6 RETURNING (xmax = 0) AS created`,
         [id, b.blood_type, JSON.stringify(b.allergy_indices.map((i) => HEALTH_ALLERGIES[i])), JSON.stringify(b.condition_indices.map((i) => HEALTH_CONDITIONS[i])), CLINICS[b.clinic_index], b.organ_donor]);
-      await change(c, id, ins.rows[0].created ? 'record.created' : 'record.updated', actor, requestId);
+      await change(c, id, ins.rows[0].created ? 'record.created' : 'record.updated', actor, requestId, lang);
     });
     return read(db, id);
   });
@@ -77,7 +80,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { vaccine_index: number; given_on: string };
     failIf(!isDate(b.given_on) ? [{ field: 'given_on', code: 'invalid_date' }] : b.given_on > todayIso() ? [{ field: 'given_on', code: 'in_future' }] : []);
     await tx(db, async (c) => {
@@ -86,7 +89,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
         throw httpError(409, 'duplicate_vaccination', 'This vaccination is already recorded for that date');
       }
       await c.query('INSERT INTO vaccinations (national_id, name, given_on) VALUES ($1,$2,$3)', [id, VACCINES[b.vaccine_index], b.given_on]);
-      await change(c, id, 'vaccination.added', actor, requestId);
+      await change(c, id, 'vaccination.added', actor, requestId, lang);
     });
     reply.status(201);
     return read(db, id);
@@ -96,10 +99,10 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     schema: { tags, security: sec, summary: 'Remove a vaccination recorded in error', params: recordParams({ vid: { type: 'integer', minimum: 1 } }) },
   }, async (req) => {
     const { id, vid } = req.params as { id: string; vid: number };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       if (!(await c.query('DELETE FROM vaccinations WHERE id = $1 AND national_id = $2', [vid, id])).rowCount) throw httpError(404, 'not_found', 'No such vaccination for this person');
-      await change(c, id, 'vaccination.removed', actor, requestId);
+      await change(c, id, 'vaccination.removed', actor, requestId, lang);
     });
     return read(db, id);
   });
@@ -116,7 +119,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await tx(db, async (c) => {
         await c.query('UPDATE health_records SET primary_clinic = $2 WHERE national_id = $1', [id, CLINICS[ci]]);
         await c.query('INSERT INTO record_changes (national_id, action, actor, jisr_request_id) VALUES ($1,$2,$3,$4)', [id, 'clinic.reassigned', 'system:address-change', e.correlation_id]);
-        await emitEvent(c, 'health.record.updated', { subjects: [id], correlationId: e.correlation_id, data: { action: 'clinic.reassigned', clinic: CLINICS[ci] } });
+        await emitEvent(c, 'health.record.updated', { subjects: [id], correlationId: e.correlation_id, data: { action: 'clinic.reassigned', clinic: CLINICS[ci] }, lang: e.lang });
       });
     },
   }, db);

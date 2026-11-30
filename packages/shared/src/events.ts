@@ -11,6 +11,7 @@ import type pg from 'pg';
 import type { Db } from './db.ts';
 import { loadOwnKey, memberPublicKey, randomId } from './crypto.ts';
 import { EVENT_TYPES, STREAM, SUBSCRIPTIONS, subjectFor } from './event-policy.ts';
+import { asLang, isLang, type Lang } from './lang.ts';
 
 export interface SarabEvent<D = any> {
   id: string;
@@ -22,6 +23,9 @@ export interface SarabEvent<D = any> {
   correlation_id: string;
   data: D;
   at: string;
+  /** The portal language of the person whose action caused this event (ar | en). Messages about the event
+   *  are written in it; events nobody triggered carry the default language. */
+  lang: Lang;
 }
 
 let ncPromise: Promise<NatsConnection> | null = null;
@@ -71,17 +75,23 @@ export async function initEvents(db: Db): Promise<void> {
   await db.query(OUTBOX_SQL);
 }
 
-/** Writes a signed event to the outbox. Pass the transaction client so it commits with the state change. */
+/**
+ * Writes a signed event to the outbox. Pass the transaction client so it commits with the state change.
+ * `lang` is the portal language of the person who caused it (ar | en; it is validated here, and again
+ * when the event is verified): the news feed and every other message about the event use it. Leave it
+ * out only for events nobody triggered — they then carry NOTIFY_DEFAULT_LANG.
+ */
 export async function emitEvent(
   c: pg.PoolClient | Db,
   type: string,
-  e: { subjects: string[]; correlationId: string; data: Record<string, unknown> },
+  e: { subjects: string[]; correlationId: string; data: Record<string, unknown>; lang?: Lang | string | null },
 ): Promise<string> {
   const def = EVENT_TYPES[type];
   const own = await loadOwnKey();
   if (!def || def.publisher !== own.memberId) throw new Error(`${own.memberId} may not publish ${type}`);
+  if (e.lang !== undefined && e.lang !== null && !isLang(e.lang)) throw new Error(`${type}: lang must be "ar" or "en"`);
   const id = randomId(12);
-  const token = await new SignJWT({ type, subjects: e.subjects, correlation_id: e.correlationId, data: e.data })
+  const token = await new SignJWT({ type, subjects: e.subjects, correlation_id: e.correlationId, data: e.data, lang: asLang(e.lang) })
     .setProtectedHeader({ alg: 'EdDSA', kid: own.kid, typ: 'sarab-event+jwt' })
     .setIssuer(own.memberId).setJti(id).setIssuedAt()
     .sign(own.key);
@@ -130,6 +140,8 @@ export async function verifyEvent(token: string): Promise<SarabEvent> {
   return {
     id: payload.jti!, type, publisher: payload.iss!, subjects: (payload.subjects as string[]) ?? [],
     correlation_id: payload.correlation_id as string, data: payload.data, at: new Date((payload.iat ?? 0) * 1000).toISOString(),
+    // An event signed before the language field existed, or with anything else in it, falls back to the default.
+    lang: asLang(payload.lang),
   };
 }
 

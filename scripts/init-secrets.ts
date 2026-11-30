@@ -67,6 +67,10 @@ ensure('JISR_APP_DB_PASSWORD', pw);
 // Each caller of the notifier has its own key; Mithaq's key opens only /send and /feed.
 ensure('NOTIFIER_KEY_MITHAQ', () => randomBytes(32).toString('base64url'));
 ensure('NOTIFIER_KEY_OPS', () => randomBytes(32).toString('base64url'));
+// Telegram messages nobody triggered (alerts, maintenance notices, audit anchors, the daily report,
+// backups) are written in this language. Messages a person caused follow that person's own portal language.
+ensure('NOTIFY_DEFAULT_LANG', () => 'ar');
+if (!['ar', 'en'].includes(env.get('NOTIFY_DEFAULT_LANG') ?? '')) { console.error('NOTIFY_DEFAULT_LANG in .env must be "ar" or "en"'); process.exit(1); }
 
 // The site is public: no HTTP basic auth any more. The admin has a private password + a one-time code sent by Telegram.
 env.delete('BASIC_AUTH_USER');

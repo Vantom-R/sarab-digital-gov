@@ -115,7 +115,7 @@ app.post('/x/birth-notifications', {
     );
     // The event carries NO details — only the notification id, the parents and who reported it.
     await emitEvent(c, 'health.birth.notified', {
-      subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: id,
+      subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: id, lang: ctx.lang,
       data: { notification_id: id, mother_id: b.mother_id, father_id: b.father_id ?? null, actor: ctx.onBehalfOf, hospital, child_gender: b.child_gender, birth_date: b.birth_date },
     });
   });
@@ -150,7 +150,7 @@ onEvents('health-newborns', {
         await c.query('INSERT INTO vaccinations (national_id, name, given_on) VALUES ($1,$2,$3)', [national_id, name, birth_date]);
       }
       if (notification_id) await c.query('UPDATE birth_notifications SET child_national_id = $2 WHERE id = $1', [notification_id, national_id]);
-      await emitEvent(c, 'health.record.opened', { subjects: [national_id, mother_id], correlationId: e.correlation_id, data: { national_id } });
+      await emitEvent(c, 'health.record.opened', { subjects: [national_id, mother_id], correlationId: e.correlation_id, data: { national_id }, lang: e.lang });
     });
   },
 }, db);

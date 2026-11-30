@@ -39,7 +39,7 @@ init:
 
 # Maintenance mode (services/ops/src/maintenance.ts): every rebuild / redeploy / restart below opens a
 # window in which the monitor does not alert about containers going down or restarting, waits until every
-# container is healthy, then closes it — which sends ONE "🔧 صيانة: تم تحديث …" message listing what changed.
+# container is healthy, then closes it — which sends ONE maintenance notice ("إشعار صيانة") listing what changed.
 # Always redeploy through these targets (never a bare `docker compose up`), so planned work never pages.
 MAINT := $(DC) exec -T ops node services/ops/src/cli.ts maintenance
 DC_UP := $(DC) up -d --build --wait --wait-timeout 240 $(if $(FORCE),--force-recreate)
@@ -175,7 +175,7 @@ redteam-inside:
 	@./scripts/redteam/inside.sh
 	@$(DOCKER) run --rm --network none -u 0 -v $(CURDIR)/backups:/backups:ro -v "$(BACKUP_KEY)":/key:ro -v $(CURDIR)/scripts/redteam:/app/redteam:ro $(PROJECT)/ops:latest node redteam/tamper-copy.ts
 
-# Sends a plain-text report file to the operator's Telegram (heading 🛡️): make send-report F=reports/x.txt C="caption"
+# Sends a plain-text report file to the operator's Telegram (heading "تقرير أمني"): make send-report F=reports/x.txt C="caption"
 send-report:
 	@test -f "$(F)" || { echo 'usage: make send-report F=file C="caption"'; exit 2; }
 	@$(DC) cp "$(F)" ops:/tmp/report.txt >/dev/null 2>&1 && $(DC) exec -T ops node services/ops/src/cli.ts send-report /tmp/report.txt "$(C)"

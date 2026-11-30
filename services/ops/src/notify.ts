@@ -2,6 +2,7 @@
 // alerts, anchors and backups are never silently dropped.
 import { createReadStream, statSync } from 'node:fs';
 import { request } from 'node:http';
+import { OPS_LANG } from './text.ts';
 
 const NOTIFIER = process.env.NOTIFIER_URL ?? 'http://notifier:3000';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -21,8 +22,10 @@ async function withRetry(what: string, attempt: () => Promise<{ status: number; 
   }
 }
 
-export async function postText(path: '/alert' | '/anchor' | '/status-report' | '/notice', body: { text: string; resolved?: boolean; silent?: boolean }): Promise<void> {
-  if (dryRun()) { console.log(`ops (dry run) ${path}: ${body.text.split('\n')[0]}`); return; }
+export async function postText(path: '/alert' | '/anchor' | '/status-report' | '/notice', msg: { text: string; resolved?: boolean; silent?: boolean }): Promise<void> {
+  if (dryRun()) { console.log(`ops (dry run) ${path}: ${msg.text.split('\n')[0]}`); return; }
+  // The notifier adds the heading; `lang` tells it which language ops wrote this message in.
+  const body = { ...msg, lang: OPS_LANG };
   if (path === '/alert') console.log(`ops: ${body.resolved ? 'resolved' : 'ALERT'}: ${body.text.split('\n')[0]}`);
   await withRetry(path, async () => {
     const r = await fetch(`${NOTIFIER}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...notifierKey() }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
@@ -38,6 +41,7 @@ export async function postDocument(file: string, name: string, caption: string, 
   url.searchParams.set('name', name);
   url.searchParams.set('caption', caption);
   url.searchParams.set('kind', kind);
+  url.searchParams.set('lang', OPS_LANG);
   await withRetry(`upload ${name}`, () => new Promise((resolve, reject) => {
     const req = request(url, { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'content-length': size, ...notifierKey() }, timeout: 600_000 }, (res) => {
       let b = '';

@@ -59,6 +59,13 @@ coding agent) under the author's direction, and it contains **fake data only**.
 * **Operations.** A monitor (containers, health, errors, disk, memory), encrypted backups with a restore
   test, a maintenance mode for planned redeploys, and alerts. Everything runs in Docker Compose, and the
   databases have no published ports.
+* **Messages, in the person's own language and without emojis.** Every message a person's action causes — a
+  one-time code, a news-feed message — is written in the language that person's portal was using: the portal
+  sends it with each request (`x-sarab-lang`, `ar` or `en` only) and it travels on as a signed Jisr claim and
+  a signed event field. Messages nobody triggered (alerts, maintenance notices, audit anchors, the daily
+  report, backups) use `NOTIFY_DEFAULT_LANG` from `.env`. A government writes words, not symbols: each
+  message is one **bold heading** ("رمز تحقق" / "Verification code", "تنبيه" / "Alert", "خبر حكومي" /
+  "Government notice", …) and plain lines under it, every field escaped, so no field can fake a heading.
 
 More detail: [docs/architecture.md](docs/architecture.md).
 
@@ -139,7 +146,7 @@ Fixes made after these runs include:
 * message templates built by the notifier itself, so a compromised identity service cannot send arbitrary text;
 * hourly off-server anchors.
 
-In the most recent run, 68 of 70 gateway attacks and 37 of 37 inside-container attacks were blocked. The
+In the most recent run, 68 of 70 gateway attacks and 41 of 41 inside-container attacks were blocked. The
 remaining two are low-severity design trade-offs and are not described here.
 
 ## Honest notes

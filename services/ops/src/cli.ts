@@ -25,8 +25,15 @@ if (cmd === 'backup') {
   else { console.log(`RESULT: FAIL\n- ${r.problems.join('\n- ')}`); process.exit(1); }
 } else if (cmd === 'test-alert') {
   const { postText } = await import('./notify.ts');
-  await postText('/alert', { text: 'اختبار — ليس عطلًا | TEST — not a real problem\nThis is how a monitoring alert looks. Nothing to do.' });
-  await postText('/alert', { resolved: true, text: 'اختبار — ليس عطلًا | TEST — not a real problem\nThis is how the matching "resolved" message looks.' });
+  const { tr } = await import('./text.ts');
+  await postText('/alert', { text: tr({
+    ar: 'اختبار — ليس عطلًا\nهكذا يبدو تنبيه المراقبة. لا يلزم فعل شيء.',
+    en: 'TEST — not a real problem\nThis is how a monitoring alert looks. Nothing to do.',
+  }) });
+  await postText('/alert', { resolved: true, text: tr({
+    ar: 'اختبار — ليس عطلًا\nوهكذا تبدو رسالة «زال التنبيه» المقابلة.',
+    en: 'TEST — not a real problem\nThis is how the matching "alert cleared" message looks.',
+  }) });
   console.log('two test messages (alert + resolved) sent to Telegram');
 } else if (cmd === 'status') {
   const r = await fetch('http://127.0.0.1:3000/status');
@@ -35,7 +42,7 @@ if (cmd === 'backup') {
   // make up / deploy / restart / reset wrap docker compose in "maintenance start" … "maintenance end".
   const { startMaintenance, endMaintenance } = await import('./maintenance.ts');
   if (process.argv[3] === 'start') { await startMaintenance(Number(process.argv[4] ?? 30)); console.log('maintenance window open (alerts about containers paused, at most 30 min)'); }
-  else if (process.argv[3] === 'end') { const c = await endMaintenance(); console.log(c.length ? `maintenance over; updated: ${c.join(', ')} (one 🔧 message sent)` : 'maintenance over; nothing changed (no message)'); }
+  else if (process.argv[3] === 'end') { const c = await endMaintenance(); console.log(c.length ? `maintenance over; updated: ${c.join(', ')} (one maintenance notice sent)` : 'maintenance over; nothing changed (no message)'); }
   else { console.error('usage: cli.ts maintenance start [minutes] | end'); process.exit(2); }
 } else if (cmd === 'send-report') {
   // A plain-text report (e.g. the red-team report) to the operator's Telegram, as a file. Never put secrets in it.

@@ -12,6 +12,7 @@ import { httpError, S } from '#shared/http.ts';
 import { tx } from '#shared/db.ts';
 import { randomId } from '#shared/crypto.ts';
 import { emitEvent } from '#shared/events.ts';
+import { defaultLang, requestLang, type Lang } from '#shared/lang.ts';
 import { requireStaff, type Staff } from './staff.ts';
 import { revokeAppDevices } from './apps.ts';
 import { requireSession, verifySessionToken, setSessionValidator, SESSION_COOKIE, type Session } from '#shared/session.ts';
@@ -51,10 +52,10 @@ export const forgetSession = (sid?: string) => (sid ? cache.delete(sid) : cache.
 const forget = forgetSession;
 
 /** Local log + an event, so Jisr writes the action into the audit chain with the admin's staff ID. */
-async function adminLog(db: Db, admin: Staff, action: string, detail: Record<string, unknown>, subjects: string[] = []) {
+async function adminLog(db: Db, admin: Staff, action: string, detail: Record<string, unknown>, subjects: string[] = [], lang: Lang = defaultLang()) {
   await tx(db, async (c) => {
     await c.query('INSERT INTO admin_actions (admin, action, detail) VALUES ($1,$2,$3)', [admin.subject, action, detail]);
-    await emitEvent(c, 'mithaq.admin.action', { subjects, correlationId: `adm-${randomId(8)}`, data: { action, actor: admin.tag, ...detail } });
+    await emitEvent(c, 'mithaq.admin.action', { subjects, correlationId: `adm-${randomId(8)}`, data: { action, actor: admin.tag, ...detail }, lang });
   });
 }
 
@@ -121,7 +122,7 @@ export function registerSessions(app: FastifyInstance, db: Db): void {
     await db.query("UPDATE sessions SET revoked_at = now(), revoked_by = $2, revoked_reason = 'admin_revoked' WHERE subject = $1 AND revoked_at IS NULL", [subject, a.subject]);
     await revokeAppDevices(db, subject, 'admin_revoked');
     forget();
-    await adminLog(db, a, 'revoke_sessions', { subject }, [subject]);
+    await adminLog(db, a, 'revoke_sessions', { subject }, [subject], requestLang(req));
     return { ok: true };
   });
 
@@ -133,7 +134,7 @@ export function registerSessions(app: FastifyInstance, db: Db): void {
     const at = new Date().toISOString();
     await db.query("INSERT INTO settings (key, value) VALUES ('kill_switch_not_before', $1) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()", [at]);
     forget();
-    await adminLog(db, a, 'kill_switch', { at });
+    await adminLog(db, a, 'kill_switch', { at }, [], requestLang(req));
     return { ok: true, not_before: at };
   });
 }

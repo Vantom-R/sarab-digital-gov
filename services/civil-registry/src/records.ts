@@ -59,7 +59,9 @@ const isParentOf = (parent: any, child: any) => child.father_id === parent.natio
 export function registerRecords(app: FastifyInstance, db: Db): void {
   const tags = ['record maintenance (via Jisr only)'];
   const sec = [{ jisr: [] }];
-  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId })); };
+  // `lang` travels with the Jisr request: the event (and so the news-feed message) is written in the
+  // language the employee's portal was using.
+  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId, lang: ctx.lang })); };
 
   app.get('/x/records/search', {
     schema: {
@@ -94,7 +96,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { city_index: number; district_index: number; street: string; phone?: string };
     const city = CITIES[b.city_index]!, district = DISTRICTS[b.district_index]!;
     await tx(db, async (c) => {
@@ -107,7 +109,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query('UPDATE persons SET city_ar=$2, city_en=$3, district_ar=$4, district_en=$5, street=$6, phone=$7, updated_at=now() WHERE national_id=$1',
         [id, city.ar, city.en, district.ar, district.en, after.street, after.phone]);
       await log(c, id, 'address.changed', { before, after }, actor, requestId);
-      await emitEvent(c, 'registry.address.changed', { subjects: [id], correlationId: requestId, data: { national_id: id, actor, city } });
+      await emitEvent(c, 'registry.address.changed', { subjects: [id], correlationId: requestId, data: { national_id: id, actor, city }, lang });
     });
     return readPerson(db, id);
   });
@@ -120,7 +122,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { spouse_id: string; married_on: string };
     const pre: Problem[] = [];
     if (!isValidNationalId(b.spouse_id)) pre.push({ field: 'spouse_id', code: 'invalid_id' });
@@ -147,7 +149,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query("UPDATE persons SET spouse_id = $2, marital_status = 'married', updated_at = now() WHERE national_id = $1", [s.national_id, id]);
       await c.query('INSERT INTO marriages (a, b, married_on, registered_by, jisr_request_id) VALUES ($1,$2,$3,$4,$5)', [id, s.national_id, b.married_on, actor, requestId]);
       for (const [who, other] of [[id, s.national_id], [s.national_id, id]]) await log(c, who!, 'marriage.registered', { spouse_id: other, married_on: b.married_on }, actor, requestId);
-      await emitEvent(c, 'registry.marriage.registered', { subjects: [id, s.national_id], correlationId: requestId, data: { actor, spouses: [id, s.national_id], married_on: b.married_on } });
+      await emitEvent(c, 'registry.marriage.registered', { subjects: [id, s.national_id], correlationId: requestId, data: { actor, spouses: [id, s.national_id], married_on: b.married_on }, lang });
     });
     return readPerson(db, id);
   });
@@ -159,7 +161,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { divorced_on: string };
     failIf(!isDate(b.divorced_on) ? [{ field: 'divorced_on', code: 'invalid_date' }] : b.divorced_on > todayIso() ? [{ field: 'divorced_on', code: 'in_future' }] : []);
     await tx(db, async (c) => {
@@ -173,7 +175,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query("UPDATE persons SET spouse_id = NULL, marital_status = 'divorced', updated_at = now() WHERE national_id = ANY($1)", [[id, p.spouse_id]]);
       if (m) await c.query('UPDATE marriages SET dissolved_on = $2 WHERE id = $1', [m.id, b.divorced_on]);
       for (const [who, other] of [[id, p.spouse_id], [p.spouse_id, id]]) await log(c, who, 'marriage.dissolved', { spouse_id: other, divorced_on: b.divorced_on }, actor, requestId);
-      await emitEvent(c, 'registry.marriage.dissolved', { subjects: [id, p.spouse_id], correlationId: requestId, data: { actor, spouses: [id, p.spouse_id], divorced_on: b.divorced_on } });
+      await emitEvent(c, 'registry.marriage.dissolved', { subjects: [id, p.spouse_id], correlationId: requestId, data: { actor, spouses: [id, p.spouse_id], divorced_on: b.divorced_on }, lang });
     });
     return readPerson(db, id);
   });
@@ -185,7 +187,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const { marital_status } = req.body as { marital_status: string };
     await tx(db, async (c) => {
       const p = (await lockPeople(c, [id]))(id);
@@ -194,7 +196,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       if (p.marital_status === marital_status) throw httpError(409, 'no_change', 'The marital status is already this');
       await c.query('UPDATE persons SET marital_status = $2, updated_at = now() WHERE national_id = $1', [id, marital_status]);
       await log(c, id, 'marital_status.changed', { before: p.marital_status, after: marital_status }, actor, requestId);
-      await emitEvent(c, 'registry.family.changed', { subjects: [id], correlationId: requestId, data: { actor, national_id: id, change: 'marital_status', marital_status } });
+      await emitEvent(c, 'registry.family.changed', { subjects: [id], correlationId: requestId, data: { actor, national_id: id, change: 'marital_status', marital_status }, lang });
     });
     return readPerson(db, id);
   });
@@ -208,7 +210,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { father_id: string | null; mother_id: string | null };
     const pre: Problem[] = [];
     for (const f of ['father_id', 'mother_id'] as const) {
@@ -237,7 +239,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       const before = { father_id: p.father_id, mother_id: p.mother_id };
       await log(c, id, 'parents.changed', { before, after: b }, actor, requestId);
       const involved = [...new Set([id, p.father_id, p.mother_id, b.father_id, b.mother_id].filter((x): x is string => !!x))];
-      await emitEvent(c, 'registry.family.changed', { subjects: involved, correlationId: requestId, data: { actor, national_id: id, change: 'parents', before, after: b } });
+      await emitEvent(c, 'registry.family.changed', { subjects: involved, correlationId: requestId, data: { actor, national_id: id, change: 'parents', before, after: b }, lang });
     });
     return readPerson(db, id);
   });
@@ -250,7 +252,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const { child_id } = req.body as { child_id: string };
     failIf(!isValidNationalId(child_id) ? [{ field: 'child_id', code: 'invalid_id' }] : child_id === id ? [{ field: 'child_id', code: 'same_person' }] : []);
     await tx(db, async (c) => {
@@ -268,7 +270,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query(`UPDATE persons SET ${slot} = $2, updated_at = now() WHERE national_id = $1`, [child_id, id]);
       await log(c, id, 'child.linked', { child_id }, actor, requestId);
       await log(c, child_id, 'parents.changed', { [slot]: id }, actor, requestId);
-      await emitEvent(c, 'registry.family.changed', { subjects: [id, child_id], correlationId: requestId, data: { actor, national_id: id, change: 'child_linked', child_id } });
+      await emitEvent(c, 'registry.family.changed', { subjects: [id, child_id], correlationId: requestId, data: { actor, national_id: id, change: 'child_linked', child_id }, lang });
     });
     return readPerson(db, id);
   });
@@ -277,7 +279,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     schema: { tags, security: sec, summary: 'Remove the link between this person and a child', params: recordParams({ childId: ID_SCHEMA }) },
   }, async (req) => {
     const { id, childId } = req.params as { id: string; childId: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       const get = await lockPeople(c, [id, childId]);
       const p = get(id), ch = get(childId);
@@ -287,7 +289,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query(`UPDATE persons SET ${slot} = NULL, updated_at = now() WHERE national_id = $1`, [childId]);
       await log(c, id, 'child.unlinked', { child_id: childId }, actor, requestId);
       await log(c, childId, 'parents.changed', { [slot]: null }, actor, requestId);
-      await emitEvent(c, 'registry.family.changed', { subjects: [id, childId], correlationId: requestId, data: { actor, national_id: id, change: 'child_unlinked', child_id: childId } });
+      await emitEvent(c, 'registry.family.changed', { subjects: [id, childId], correlationId: requestId, data: { actor, national_id: id, change: 'child_unlinked', child_id: childId }, lang });
     });
     return readPerson(db, id);
   });

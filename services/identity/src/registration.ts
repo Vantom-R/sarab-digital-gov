@@ -15,6 +15,7 @@ import { httpError, S } from '#shared/http.ts';
 import { jisrCall } from '#shared/jisr.ts';
 import { hashPassword, randomId, sha256hex } from '#shared/crypto.ts';
 import { emitEvent } from '#shared/events.ts';
+import { requestLang } from '#shared/lang.ts';
 import { CITIES, DISTRICTS, isValidNationalId } from '#shared/seed.ts';
 import { requireSession } from '#shared/session.ts';
 
@@ -38,7 +39,7 @@ async function issueActivation(db: Db, req: any, staff: Staff, nationalId: strin
        RETURNING expires_at`,
       [nationalId, sha256hex(`${nationalId}:${code}`), ACTIVATION_DAYS, staff.employee_id],
     )).rows[0];
-    await emitEvent(c, 'mithaq.activation.issued', { subjects: [nationalId], correlationId: `act-${randomId(8)}`, data: { actor: staff.tag, expires_at: row.expires_at } });
+    await emitEvent(c, 'mithaq.activation.issued', { subjects: [nationalId], correlationId: `act-${randomId(8)}`, data: { actor: staff.tag, expires_at: row.expires_at }, lang: requestLang(req) });
     const sent = await deliverCode(c, req, {
       key: `activation:${nationalId}`, template: 'activation', code: `${code.slice(0, 4)} ${code.slice(4)}`, expires_at: row.expires_at,
       national_id: nationalId, employee_id: staff.employee_id,
@@ -78,7 +79,7 @@ export function registerRegistration(app: FastifyInstance, db: Db, startSession:
     // The Civil Registry validates the details; Jisr records who asked (on_behalf_of = this staff member).
     const person = await jisrCall<any>({
       target: 'civil-registry', method: 'POST', path: '/x/persons', purpose: 'civil-registration',
-      onBehalfOf: staff.tag, body: req.body,
+      onBehalfOf: staff.tag, body: req.body, lang: requestLang(req),
     });
     if (!isValidNationalId(person?.national_id)) throw httpError(502, 'bad_gateway', 'The Civil Registry returned no national ID');
     await db.query(
@@ -165,7 +166,7 @@ export function registerRegistration(app: FastifyInstance, db: Db, startSession:
       // Single use: the code row is deleted in the same transaction that sets the password.
       if (!(await c.query('DELETE FROM activation_codes WHERE subject = $1 AND token_hash = $2', [row.subject, sha256hex(activation_token)])).rowCount) return false;
       await c.query('UPDATE accounts SET password_hash = $2 WHERE subject = $1 AND password_hash IS NULL', [row.subject, hash]);
-      await emitEvent(c, 'mithaq.account.activated', { subjects: [row.subject], correlationId: `act-${randomId(8)}`, data: {} });
+      await emitEvent(c, 'mithaq.account.activated', { subjects: [row.subject], correlationId: `act-${randomId(8)}`, data: {}, lang: requestLang(req) });
       return true;
     });
     if (!done) throw httpError(401, 'activation_expired', 'This activation step has expired. Enter your activation code again.');

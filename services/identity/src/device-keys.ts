@@ -18,6 +18,7 @@ import type { Db } from '#shared/db.ts';
 import { tx } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
 import { jisrCall } from '#shared/jisr.ts';
+import { requestLang } from '#shared/lang.ts';
 import { EXPECTED_ORIGINS } from './apps.ts';
 import { loadOwnKey, randomId, sha256hex } from '#shared/crypto.ts';
 import { requireSession, type Session } from '#shared/session.ts';
@@ -163,7 +164,7 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
       if (typeof input.title !== 'string' || !input.title.trim() || typeof input.content !== 'string' || !input.content) throw httpError(400, 'validation_error', 'title and content are required');
       payload = { typ: 'sarab-document-signature', title: input.title.slice(0, 200), doc_sha256: sha256hex(input.content.slice(0, 100_000)), signer: s.sub, signer_name: s.name, signed_at: new Date().toISOString(), amr: [...s.amr, 'device-key'] };
     } else if (purpose === 'mandate') {
-      const p = await prepareDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: String(input.delegate_id ?? '').trim(), scopes: input.scopes ?? [], days: Math.min(365, Math.max(1, Number(input.days) || 90)), via: 'portal' });
+      const p = await prepareDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: String(input.delegate_id ?? '').trim(), scopes: input.scopes ?? [], days: Math.min(365, Math.max(1, Number(input.days) || 90)), via: 'portal', lang: requestLang(req) });
       payload = { ...p.mandate, _prepared: { id: p.id, delegateName: p.delegateName, validUntil: p.validUntil, scopes: input.scopes, delegate: String(input.delegate_id).trim() } };
     } else {
       if (typeof input.consent_id !== 'string' || !Array.isArray(input.claims) || !input.claims.length) throw httpError(400, 'validation_error', 'consent_id and claims are required');
@@ -202,7 +203,7 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
     if (purpose === 'mandate') {
       await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);
       return storeDelegation(db, { id: prepared.id, mandate: payload, delegateName: prepared.delegateName, validUntil: prepared.validUntil },
-        { grantor: s.sub, grantorName: s.name, delegate: prepared.delegate, scopes: prepared.scopes, days: 0, via: 'portal' }, jws!);
+        { grantor: s.sub, grantorName: s.name, delegate: prepared.delegate, scopes: prepared.scopes, days: 0, via: 'portal', lang: requestLang(req) }, jws!);
     }
     if (purpose === 'wallet') return walletCredentials(db, s, payload.consent_id, payload.claims, k.public_jwk, await own);
     throw httpError(400, 'wrong_ceremony', 'Unknown ceremony');

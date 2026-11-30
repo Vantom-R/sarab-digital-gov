@@ -143,7 +143,7 @@ onEvents('labor-child-benefit', {
         [national_id, { ar: 'طفل', en: 'Child' }, { ar: 'لا يوجد', en: 'None' }],
       );
       await emitEvent(c, 'labor.benefit.awarded', {
-        subjects: [payee.national_id, national_id], correlationId: e.correlation_id,
+        subjects: [payee.national_id, national_id], correlationId: e.correlation_id, lang: e.lang,
         data: { benefit_id: id, kind: 'child_benefit', child_id: national_id, payee_id: payee.national_id, monthly_amount: CHILD_BENEFIT_SRD },
       });
     });

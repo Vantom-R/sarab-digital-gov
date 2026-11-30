@@ -25,6 +25,9 @@ const CLERK_PASSWORD = process.env.CLERK_PASSWORD ?? '';
 const RUN = /^qa[0-9a-f]{6}$/.test(process.env.TEST_RUN ?? '') ? process.env.TEST_RUN : `qa${randomBytes(3).toString('hex')}`;
 
 
+// No bot message may contain an emoji (pictographs, dingbats, symbols and the variation selector).
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{2600}-\u{27BF}\u{FE0F}\u{1F1E6}-\u{1F1FF}\u{2049}\u{203C}]/u;
+
 let passed = 0;
 const failures = [];
 function check(name, cond, extra) {
@@ -41,8 +44,12 @@ let browsers = 0;
 class Browser {
   jar = new Map();
   ip = `10.250.${Math.floor(Math.random() * 250)}.${++browsers}`;
+  /** The portal language this "browser" is showing (header x-sarab-lang): every Telegram message this
+   *  user's actions cause is written in it. Arabic unless a test says otherwise. */
+  lang = 'ar';
+  constructor(lang = 'ar') { this.lang = lang; }
   async req(path, { method, body, headers: extra } = {}) {
-    const headers = { accept: 'application/json', 'x-real-ip': this.ip, 'x-sarab-test-ticket': TEST_TICKET, ...extra };
+    const headers = { accept: 'application/json', 'x-real-ip': this.ip, 'x-sarab-test-ticket': TEST_TICKET, 'x-sarab-lang': this.lang, ...extra };
     if (this.jar.size) headers.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     if (body !== undefined) headers['content-type'] = 'application/json';
     const res = await fetch(BASE + path, { method: method ?? (body === undefined ? 'GET' : 'POST'), headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -445,7 +452,9 @@ console.log('Service-centre counter (assisted channel, employee EMP-1042)');
 const C = new Browser();
 const cp = await C.req('/api/identity/auth/password', { body: { username: 'clerk', password: CLERK_PASSWORD } });
 check('employee sign-in: code goes by Telegram like the admin’s (no authenticator app, nothing on screen)', cp.data?.method === 'telegram' && /^\d{6}$/.test(cp.data.test_code ?? '') && Object.keys(cp.data).sort().join() === 'method,otp_challenge_id,test_code,test_message', cp.data);
-check('the clerk’s Telegram message names the account, purpose and expiry (EN + AR)', /Staff sign-in code/.test(cp.data.test_message ?? '') && /For: staff account "clerk" \(EMP-1042\)/.test(cp.data.test_message) && /Expires: .* Riyadh time \(in 5 minutes\)/.test(cp.data.test_message) && /رمز/.test(cp.data.test_message), cp.data.test_message);
+check('the clerk’s Telegram message: bold heading, the account, purpose and expiry, all in the clerk’s language (Arabic)',
+  /^<b>رمز تحقق<\/b>\n/.test(cp.data.test_message ?? '') && /رمز دخول الموظف/.test(cp.data.test_message) && /لـ: حساب الموظف «clerk» \(EMP-1042\)/.test(cp.data.test_message)
+  && /ينتهي: .* بتوقيت الرياض \(خلال 5 دقيقة\)/.test(cp.data.test_message) && !/[A-Za-z]{4}/.test(cp.data.test_message.replace(/<\/?b>|clerk|EMP-1042|[a-z.]+\.[a-z]{2,}/g, '')), cp.data.test_message);
 const cl = await C.req('/api/identity/auth/otp', { body: { otp_challenge_id: cp.data.otp_challenge_id, code: cp.data.test_code } });
 check('employee logs in with own password + Telegram code', cl.status === 200 && cl.data.session.role === 'employee', cl);
 check('the clerk’s code cannot be used twice', (await new Browser().req('/api/identity/auth/otp', { body: { otp_challenge_id: cp.data.otp_challenge_id, code: cp.data.test_code } })).status === 401);
@@ -569,8 +578,9 @@ check('…the registrar is told only that the code was sent by Telegram (no code
 const momCode = rm.data?.activation?.test_code;
 const momMsg = rm.data?.activation?.test_message ?? '';
 const momLink = momMsg.match(/https?:\/\/\S+\/activate\?nid=(\d{10})/);
-check('the activation message has a direct link with the national ID pre-filled (and not the code)', momLink?.[1] === momId && !momLink[0].includes(momCode?.replace(' ', '') ?? 'none') && /Account activation code/.test(momMsg) && new RegExp(`For: new citizen, national ID ${momId}`).test(momMsg) && /in 7 days/.test(momMsg), momMsg);
+check('the activation message has a direct link with the national ID pre-filled (and not the code)', momLink?.[1] === momId && !momLink[0].includes(momCode?.replace(' ', '') ?? 'none') && /رمز تفعيل الحساب/.test(momMsg) && new RegExp(`لـ: مواطن جديد، رقم الهوية ${momId}`).test(momMsg) && /خلال 7 يوم/.test(momMsg), momMsg);
 check('the activation code has 8 digits', /^\d{4} \d{4}$/.test(momCode ?? ''), momCode);
+check('the activation message: bold heading, no emoji', /^<b>رمز تحقق<\/b>\n/.test(momMsg) && !EMOJI.test(momMsg), momMsg.split('\n')[0]);
 const dupe = await A.req('/api/identity/registry/persons', { body: person() });
 check('the same name + birth date is flagged as a possible duplicate', dupe.status === 409 && dupe.data?.details?.national_ids?.includes(momId), dupe.data);
 check('Jisr audit: the registration request is logged as employee:TEST-0001', !!(await auditFind((e) => e.method === 'POST' && e.path === '/x/persons' && e.purpose === 'civil-registration' && e.on_behalf_of === 'employee:TEST-0001' && e.decision === 'allow')));
@@ -673,6 +683,36 @@ check('Civil: an unknown city is refused', (await mg(`/civil/persons/${momId}/ad
 check('Civil: the change names the employee in the registry’s own log', addr.data?.changes?.[0]?.action === 'address.changed' && addr.data.changes[0].actor === 'employee:TEST-0001');
 check('Jisr audit: the address change event names the employee', !!(await auditFind((e) => e.method === 'EVENT' && e.path === 'registry.address.changed' && e.subject === momId && e.on_behalf_of === 'employee:TEST-0001')));
 check('the citizen is told her address changed', await waitInbox(M, (n) => n.type === 'registry.address.changed'));
+// ---------------- The language of a message follows the person who caused it ----------------
+// (Here, where a real person and a real change are at hand: a staff member whose portal is in English.)
+console.log('Message language: the person’s own language (ar | en), nothing else');
+{
+  const EN = new Browser('en');                    // a staff member reading the portal in English
+  const enCode = await adminPw(EN);
+  const m = enCode.data?.test_message ?? '';
+  check('a sign-in code for an English portal is written in English, with the English heading',
+    enCode.status === 200 && /^<b>Verification code<\/b>\n/.test(m) && /Staff sign-in code/.test(m) && /For: staff account "test" \(TEST-0001\)/.test(m)
+    && /Expires: .* Riyadh time \(in 5 minutes\)\. Works once\./.test(m) && !/[\u0600-\u06FF]/.test(m) && !EMOJI.test(m), m);
+  await EN.req('/api/identity/auth/otp', { body: { otp_challenge_id: enCode.data.otp_challenge_id, code: enCode.data.test_code } });
+  // …and the news-feed message about what that staff member then does is English too.
+  const before = ((await anon.req('/api/identity/test/feed')).data?.messages ?? []).at(-1)?.id ?? 0;
+  const enAddr = await EN.req(`/api/identity/manage/civil/persons/${momId}/address`, { method: 'PUT', body: { city_index: 2, district_index: 2, street: '9 English Rd' } });
+  check('the change itself works, made from an English portal', enAddr.status === 200, enAddr.data);
+  let enFeed;
+  for (let i = 0; i < 30 && !enFeed; i++) {
+    await sleep(300);
+    enFeed = ((await anon.req(`/api/identity/test/feed?after=${before}`)).data?.messages ?? []).find((x) => x.type === 'registry.address.changed');
+  }
+  check('the news-feed message about it is in English, from the same fixed template',
+    !!enFeed && enFeed.text.startsWith('<b>Government notice</b>\n') && /Address changed/.test(enFeed.text) && /New city: /.test(enFeed.text)
+    && /By: employee TEST-0001/.test(enFeed.text) && /Time: \d{4}-\d{2}-\d{2} \d{2}:\d{2} Riyadh time/.test(enFeed.text)
+    && !/[\u0600-\u06FF]/.test(enFeed.text) && !EMOJI.test(enFeed.text), enFeed?.text);
+  // Any other value of the header is not a language: the message falls back to the default (ar here).
+  const bad = await new Browser('en').req('/api/identity/auth/password', { body: { username: 'test', password: TEST_STAFF_PASSWORD }, headers: { 'x-sarab-lang': 'de' } });
+  check('an unknown language is never used: the message falls back to the default (Arabic)',
+    bad.status === 200 && /^<b>رمز تحقق<\/b>\n/.test(bad.data?.test_message ?? ''), bad.data?.test_message?.split('\n')[0]);
+}
+
 // a husband for the mother (another test person)
 const rh = await A.req('/api/identity/registry/persons', { body: person({ given_name: { ar: 'زوج', en: `Husband${tag}` }, gender: 'M', birth_date: '1958-05-05' }) });
 const husbandId = rh.data?.person?.national_id;
@@ -992,15 +1032,20 @@ const feed = (await anon.req(`/api/identity/test/feed?after=${feedStart}`)).data
 const fm = feed.messages ?? [];
 const fFind = (type, pred = () => true) => fm.find((m) => m.type === type && pred(m.text));
 check('every message of this run is mocked — nothing was sent to Telegram', fm.length > 20 && fm.every((m) => m.status === 'mocked') && feed.not_mocked === 0, { n: fm.length, statuses: [...new Set(fm.map((m) => m.status))], not_mocked: feed.not_mocked });
-check('feed messages start with their own heading, unlike codes (🔐)', fm.every((m) => m.text.startsWith('📢 خبر حكومي | ')) && /^🔐 رمز تحقق/.test(ap0.data?.test_message ?? ''), ap0.data?.test_message?.split('\n')[0]);
-check('feed: birth reported — mother and father by name + ID, the employee, the time', !!fFind('health.birth.notified', (t) => t.includes(`(${layla.username})`) && t.includes(`(${omarId0})`) && t.includes('الموظف TEST-0001') && /🕒 \d{4}-\d{2}-\d{2} \d{2}:\d{2} بتوقيت الرياض/.test(t)), fFind('health.birth.notified')?.text);
+check('every feed message starts with the bold feed heading (in its own language), every code with the code heading',
+  fm.every((m) => m.text.startsWith('<b>خبر حكومي</b>\n') || m.text.startsWith('<b>Government notice</b>\n')) && /^<b>رمز تحقق<\/b>\n/.test(ap0.data?.test_message ?? ''),
+  fm.find((m) => !/^<b>(خبر حكومي|Government notice)<\/b>\n/.test(m.text))?.text ?? ap0.data?.test_message?.split('\n')[0]);
+check('no message contains an emoji (a government writes words, not symbols)',
+  !fm.some((m) => EMOJI.test(m.text)) && !EMOJI.test(ap0.data?.test_message ?? '') && !EMOJI.test(cp.data?.test_message ?? ''),
+  fm.find((m) => EMOJI.test(m.text))?.text ?? (EMOJI.test(ap0.data?.test_message ?? '') ? ap0.data.test_message : undefined));
+check('feed: birth reported — mother and father by name + ID, the employee, the time', !!fFind('health.birth.notified', (t) => t.includes(`(${layla.username})`) && t.includes(`(${omarId0})`) && t.includes('الموظف TEST-0001') && /الوقت: \d{4}-\d{2}-\d{2} \d{2}:\d{2} بتوقيت الرياض/.test(t)), fFind('health.birth.notified')?.text);
 check('feed: name proposed and baby named (by the citizen)', !!fFind('registry.birth.name_proposed', (t) => t.includes('سما') && t.includes(`المواطن نفسه (${layla.username})`)) && !!fFind('registry.birth.named', (t) => t.includes('ريم')));
 check('feed: birth registered, health file, child benefit', ['registry.person.born', 'health.record.opened', 'labor.benefit.awarded'].every((ty) => fFind(ty)));
 check('feed: new citizen registered and account activated', !!fFind('registry.person.registered', (t) => t.includes('الموظف')) && !!fFind('mithaq.account.activated'));
-check('feed: marriage and divorce, with both spouses and the employee', !!fFind('registry.marriage.registered', (t) => (t.match(/👤 .+ \(1\d{9}\)/g) ?? []).length === 2 && t.includes('💍') && t.includes('الموظف TEST-0001')) && !!fFind('registry.marriage.dissolved', (t) => (t.match(/\(1\d{9}\)/g) ?? []).length >= 2));
+check('feed: marriage and divorce, with both spouses and the employee', !!fFind('registry.marriage.registered', (t) => (t.match(/المعني: .+ \(1\d{9}\)/g) ?? []).length === 2 && t.includes('تسجيل زواج') && t.includes('الموظف TEST-0001')) && !!fFind('registry.marriage.dissolved', (t) => (t.match(/\(1\d{9}\)/g) ?? []).length >= 2));
 check('feed: address change, new job, new degree, vehicle registered / transferred / renewed', ['registry.address.changed', 'labor.employment.changed', 'education.record.changed', 'property.vehicle.registered', 'property.vehicle.transferred', 'property.vehicle.renewed'].every((ty) => fFind(ty)), [...new Set(fm.map((m) => m.type))].join(','));
-check('feed: a new job names the employer and title', !!fFind('labor.employment.changed', (t) => t.includes('💼 وظيفة جديدة')));
-check('feed: delegation granted and revoked', !!fFind('mithaq.delegation.granted', (t) => t.includes('🤝')) && !!fFind('mithaq.delegation.revoked'));
+check('feed: a new job names the employer and title', !!fFind('labor.employment.changed', (t) => t.includes('وظيفة جديدة')));
+check('feed: delegation granted and revoked', !!fFind('mithaq.delegation.granted', (t) => t.includes('منح تفويض')) && !!fFind('mithaq.delegation.revoked'));
 check('feed: no health details, codes or counter steps', !fm.some((m) => ['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action'].includes(m.type)) && !fm.some((m) => /\b\d{6,8}\b(?!\))/.test(m.text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, ''))));
 
 

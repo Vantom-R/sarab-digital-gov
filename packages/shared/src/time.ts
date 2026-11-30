@@ -35,3 +35,5 @@ export const riyadhAr = (d: Date | string | number) => `${riyadh(d)} ${TZ_LABEL.
 export const riyadhEn = (d: Date | string | number) => `${riyadh(d)} ${TZ_LABEL.en}`;
 /** "HH:MM" → minutes since midnight. */
 export const hhmmToMinutes = (s: string) => { const [h, m] = s.split(':').map(Number); return (h ?? 0) * 60 + (m ?? 0); };
+/** The same stamp in the language of the message ("… بتوقيت الرياض" / "… Riyadh time"). */
+export const riyadhIn = (d: Date | string | number, lang: 'ar' | 'en') => (lang === 'ar' ? riyadhAr(d) : riyadhEn(d));

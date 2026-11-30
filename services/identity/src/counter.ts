@@ -18,6 +18,7 @@ import { randomId, sha256hex } from '#shared/crypto.ts';
 import { requireSession } from '#shared/session.ts';
 import { issueActToken, employeeTag } from '#shared/delegation.ts';
 import { emitEvent } from '#shared/events.ts';
+import { defaultLang, requestLang, type Lang } from '#shared/lang.ts';
 import { isValidNationalId } from '#shared/seed.ts';
 import type { Bilingual } from '#shared/catalog.ts';
 import type { CivilRecord } from './citizen.ts';
@@ -74,17 +75,17 @@ export function startCounterExpiry(db: Db, log: { info: (o: object, m: string) =
   setInterval(run, 60_000).unref();
 }
 
-async function logAction(db: Db, emp: Employee, sessionId: string, citizen: string, action: string, detail: Record<string, unknown> = {}) {
+async function logAction(db: Db, emp: Employee, sessionId: string, citizen: string, action: string, detail: Record<string, unknown> = {}, lang: Lang = defaultLang()) {
   await tx(db, async (c) => {
     await c.query('INSERT INTO assisted_actions (assisted_session_id, employee_id, citizen, action, detail) VALUES ($1,$2,$3,$4,$5)', [sessionId, emp.employee_id, citizen, action, detail]);
-    await emitEvent(c, 'mithaq.assisted.action', { subjects: [citizen], correlationId: sessionId, data: { action, employee_id: emp.employee_id, centre: emp.centre, actor: emp.tag, ...detail } });
+    await emitEvent(c, 'mithaq.assisted.action', { subjects: [citizen], correlationId: sessionId, data: { action, employee_id: emp.employee_id, centre: emp.centre, actor: emp.tag, ...detail }, lang });
   });
 }
 
 /** Jisr call on behalf of the citizen at the counter, carrying a Mithaq-signed act-as token for the employee. */
-async function assistedCall<T>(emp: Employee, citizen: string, sessionId: string, call: { target: string; method: 'GET' | 'POST'; path: string; body?: unknown }) {
+async function assistedCall<T>(emp: Employee, citizen: string, sessionId: string, call: { target: string; method: 'GET' | 'POST'; path: string; body?: unknown }, lang: Lang = defaultLang()) {
   const act = await issueActToken({ grantor: citizen, delegate: emp.employee_id, kind: 'employee', scopes: ASSISTED_SCOPES, delegationId: sessionId, audience: call.target });
-  return jisrCall<T>({ ...call, purpose: 'assisted-service', subject: citizen, onBehalfOf: employeeTag(emp.employee_id), act });
+  return jisrCall<T>({ ...call, purpose: 'assisted-service', subject: citizen, onBehalfOf: employeeTag(emp.employee_id), act, lang });
 }
 
 /** What a counter action list can be filtered by. Dates are calendar days in Riyadh time, inclusive. */
@@ -172,23 +173,23 @@ export function registerCounter(app: FastifyInstance, db: Db): void {
     // Single use: only one request can move it from pending to active.
     const ok = await db.query(`UPDATE assisted_sessions SET status = 'active', confirmed_at = now(), expires_at = now() + interval '${SESSION_MINUTES} minutes' WHERE id = $1 AND status = 'pending'`, [id]);
     if (ok.rowCount !== 1) throw httpError(401, 'otp_expired', 'The code has already been used. Start again.');
-    await logAction(db, emp, id, r.citizen, 'session.opened');
+    await logAction(db, emp, id, r.citizen, 'session.opened', {}, requestLang(req));
     return { id, status: 'active', citizen: r.citizen, minutes: SESSION_MINUTES };
   });
 
   app.get('/api/identity/counter/sessions/:id/record', { schema: { tags, security: [{ session: [] }], summary: 'The citizen’s civil record (at the counter)' } }, async (req) => {
     const emp = await employee(db, req);
     const cs = await activeSession(db, emp, (req.params as { id: string }).id);
-    const record = await assistedCall<CivilRecord>(emp, cs.citizen, cs.id, { target: 'civil-registry', method: 'GET', path: `/x/persons/${cs.citizen}` });
-    await logAction(db, emp, cs.id, cs.citizen, 'record.viewed');
+    const record = await assistedCall<CivilRecord>(emp, cs.citizen, cs.id, { target: 'civil-registry', method: 'GET', path: `/x/persons/${cs.citizen}` }, requestLang(req));
+    await logAction(db, emp, cs.id, cs.citizen, 'record.viewed', {}, requestLang(req));
     return { session: { id: cs.id, citizen: cs.citizen, expires_at: cs.expires_at }, record };
   });
 
   app.get('/api/identity/counter/sessions/:id/assets', { schema: { tags, security: [{ session: [] }], summary: 'The citizen’s vehicles and properties (at the counter)' } }, async (req) => {
     const emp = await employee(db, req);
     const cs = await activeSession(db, emp, (req.params as { id: string }).id);
-    const assets = await assistedCall(emp, cs.citizen, cs.id, { target: 'property', method: 'GET', path: `/x/persons/${cs.citizen}/assets` });
-    await logAction(db, emp, cs.id, cs.citizen, 'assets.viewed');
+    const assets = await assistedCall(emp, cs.citizen, cs.id, { target: 'property', method: 'GET', path: `/x/persons/${cs.citizen}/assets` }, requestLang(req));
+    await logAction(db, emp, cs.id, cs.citizen, 'assets.viewed', {}, requestLang(req));
     return assets;
   });
 
@@ -196,8 +197,8 @@ export function registerCounter(app: FastifyInstance, db: Db): void {
     const emp = await employee(db, req);
     const { id, plate } = req.params as { id: string; plate: string };
     const cs = await activeSession(db, emp, id);
-    const r = await assistedCall<any>(emp, cs.citizen, cs.id, { target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals` });
-    await logAction(db, emp, cs.id, cs.citizen, 'vehicle.renewed', { plate, new_expiry: r.new_expiry });
+    const r = await assistedCall<any>(emp, cs.citizen, cs.id, { target: 'property', method: 'POST', path: `/x/vehicles/${encodeURIComponent(plate)}/renewals` }, requestLang(req));
+    await logAction(db, emp, cs.id, cs.citizen, 'vehicle.renewed', { plate, new_expiry: r.new_expiry }, requestLang(req));
     return r;
   });
 
@@ -214,12 +215,12 @@ export function registerCounter(app: FastifyInstance, db: Db): void {
     const cs = await activeSession(db, emp, (req.params as { id: string }).id);
     const b = req.body as { delegate_id: string; scopes: string[]; days: number };
     // The grantor's name for the mandate comes from the registry (read as part of this counter session).
-    const rec = await assistedCall<CivilRecord>(emp, cs.citizen, cs.id, { target: 'civil-registry', method: 'GET', path: `/x/persons/${cs.citizen}` });
+    const rec = await assistedCall<CivilRecord>(emp, cs.citizen, cs.id, { target: 'civil-registry', method: 'GET', path: `/x/persons/${cs.citizen}` }, requestLang(req));
     const d = await createDelegation(db, {
       grantor: cs.citizen, grantorName: { ar: `${rec.given_name.ar} ${rec.family_name.ar}`, en: `${rec.given_name.en} ${rec.family_name.en}` },
-      delegate: b.delegate_id.trim(), scopes: b.scopes, days: b.days, via: 'service-centre', employee: emp.employee_id,
+      delegate: b.delegate_id.trim(), scopes: b.scopes, days: b.days, via: 'service-centre', employee: emp.employee_id, lang: requestLang(req),
     });
-    await logAction(db, emp, cs.id, cs.citizen, 'delegation.recorded', { delegation_id: d.id, delegate: d.delegate, scopes: b.scopes });
+    await logAction(db, emp, cs.id, cs.citizen, 'delegation.recorded', { delegation_id: d.id, delegate: d.delegate, scopes: b.scopes }, requestLang(req));
     return d;
   });
 
@@ -227,7 +228,7 @@ export function registerCounter(app: FastifyInstance, db: Db): void {
     const emp = await employee(db, req);
     const { id } = req.params as { id: string };
     const r = (await db.query("UPDATE assisted_sessions SET status = 'ended', ended_at = now() WHERE id = $1 AND employee = $2 AND status <> 'ended' RETURNING citizen", [id, emp.subject])).rows[0];
-    if (r) await logAction(db, emp, id, r.citizen, 'session.ended');
+    if (r) await logAction(db, emp, id, r.citizen, 'session.ended', {}, requestLang(req));
     return { ok: true };
   });
 

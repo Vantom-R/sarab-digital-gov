@@ -25,6 +25,9 @@ x-node: &node
     TRUST_LIST: /trust/members.json
     COOKIE_SECURE: "true"
     LOG_LEVEL: info
+    # Language of messages no person triggered (alerts, maintenance, anchors, the daily report, backups).
+    # A message a person caused is written in the language their portal was using (header x-sarab-lang).
+    NOTIFY_DEFAULT_LANG: ${NOTIFY_DEFAULT_LANG:-ar}
   volumes: &trust
     - ./secrets/trust/members.json:/trust/members.json:ro
 
@@ -145,6 +148,7 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       NOTIFIER_KEY_MITHAQ: ${NOTIFIER_KEY_MITHAQ}
       NOTIFIER_KEY_OPS: ${NOTIFIER_KEY_OPS}
+      NOTIFY_DEFAULT_LANG: ${NOTIFY_DEFAULT_LANG:-ar}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
       interval: 30s
@@ -168,6 +172,7 @@ services:
       PORT: "3000"
       NOTIFIER_URL: http://notifier:3000
       NOTIFIER_KEY: ${NOTIFIER_KEY_OPS}
+      NOTIFY_DEFAULT_LANG: ${NOTIFY_DEFAULT_LANG:-ar}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       BACKUP_AT_UTC: "00:30"
       BACKUP_KEEP: "7"

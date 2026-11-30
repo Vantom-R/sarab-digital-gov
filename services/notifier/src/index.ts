@@ -10,25 +10,29 @@
 //   POST /send     {template, code, …}  → a one-time code, sent at once (Mithaq)
 //   POST /feed     {title, people, …}   → a news-feed message; 429 {"retry_after": s} when it must wait — Mithaq
 //                                         keeps it queued and tries again, so nothing is dropped (Mithaq)
-//   POST /alert    {"text","resolved"?} → monitoring alert; the notifier adds the heading so an alert always
-//                                         looks like one ("🚨 تنبيه | ALERT" / "✅ زال التنبيه | RESOLVED")
-//   POST /anchor   {"text","silent"?}   → the audit-chain anchor: hourly and silent (no sound, no phone notification),
-//                                         once a day as a normal message (ops writes its own first line)
-//   POST /notice   {"text"}             → a short operator notice, e.g. "🔧 صيانة: تم تحديث …" after a redeploy
-//   POST /status-report {"text"}       → the daily status report ("📊 تقرير يومي | DAILY STATUS")
+//   POST /alert    {"text","resolved"?,"lang"?} → monitoring alert; the notifier adds the heading so an alert
+//                                         always looks like one ("تنبيه" / "زال التنبيه", in bold)
+//   POST /anchor   {"text","silent"?,"lang"?} → the audit-chain anchor: hourly and silent (no sound, no phone
+//                                         notification), once a day as a normal message
+//   POST /notice   {"text","lang"?}     → the maintenance notice sent after a redeploy ("إشعار صيانة")
+//   POST /status-report {"text","lang"?} → the daily status report ("تقرير يومي")
 //   POST /heartbeat                     → the ops container is alive; if it stays silent for 10 minutes the
 //                                         notifier itself raises an alert (ops does all other monitoring)
 //   GET  /probe                         → fetches the PUBLIC site (fixed: PUBLIC_ORIGIN, through the host's reverse proxy)
 //                                         and reads its TLS certificate's expiry — ops has no internet
-//   POST /document?name=…&caption=…     → a file (raw body, Content-Length required, at most 49 MB), streamed
-//                                         to Telegram without being held in memory; heading "💾 …" is added
+//   POST /document?name=…&caption=…&lang=… → a file (raw body, Content-Length required, at most 49 MB),
+//                                         streamed to Telegram without being held in memory; the heading is added
+// Every message is one BOLD heading line (Telegram HTML) and plain, escaped body lines — no emoji, and a
+// heading in the language of the message: the language of the person who caused it (field `lang`, ar | en),
+// or NOTIFY_DEFAULT_LANG for messages nobody triggered (alerts, anchors, notices, reports, backups).
 // Telegram's limits: about one message per second to one chat (20 per minute in a group). Every message
 // goes through ONE pacing queue here (at least 1.1 s apart); the feed may use at most 15 a minute, so codes
 // and alerts always get through. If Telegram itself says "too many requests", its retry_after is honoured
 // for everything. The token is never logged; Telegram errors are reduced to a status code.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { codeRequestProblem, codeText, feedRequestProblem, feedText, type CodeRequest, type FeedRequest } from '#shared/telegram-text.ts';
+import { codeRequestProblem, codeText, feedRequestProblem, feedText, message, type CodeRequest, type FeedRequest } from '#shared/telegram-text.ts';
+import { asLang, defaultLang, isLang } from '#shared/lang.ts';
 import { connect as tlsConnect } from 'node:tls';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
@@ -42,14 +46,10 @@ else if (!/^\d+:[\w-]{20,}$/.test(TOKEN) || !/^-?\d+$/.test(CHAT)) {
   process.exit(1);
 }
 
-export const HEADINGS = {
-  alert: '🚨 تنبيه | ALERT',
-  resolved: '✅ زال التنبيه | RESOLVED',
-  document: '💾 نسخة احتياطية مشفّرة | ENCRYPTED BACKUP',
-  report: '📊 تقرير يومي | DAILY STATUS',
-  security: '🛡️ تقرير أمني | SECURITY REPORT',
-};
 const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN ?? '';
+// Messages nobody triggered (alerts, anchors, notices, reports, backups) are written in this language.
+const DEFAULT_LANG = defaultLang();
+console.log(`notifier: default language for messages nobody triggered: ${DEFAULT_LANG}`);
 
 // ---------------- callers ----------------
 const KEYS = { mithaq: process.env.NOTIFIER_KEY_MITHAQ ?? '', ops: process.env.NOTIFIER_KEY_OPS ?? '' };
@@ -113,7 +113,7 @@ async function telegram(method: string, init: RequestInit & { duplex?: 'half' },
 
 const sendText = (text: string, silent = false) => telegram('sendMessage', {
   method: 'POST', headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ chat_id: CHAT, text, disable_web_page_preview: true, ...(silent ? { disable_notification: true } : {}) }),
+  body: JSON.stringify({ chat_id: CHAT, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(silent ? { disable_notification: true } : {}) }),
 });
 
 /** One message through the pacing queue. Codes and alerts wait their turn (a second or two); feed messages are told to come back. */
@@ -190,10 +190,12 @@ setInterval(() => {
   const silent = Date.now() - lastHeartbeat > 10 * 60_000;
   if (silent && !silentAlerted) {
     silentAlerted = true;
-    void deliver('alert', () => sendText(`${HEADINGS.alert}\nحاوية التشغيل صامتة | The ops container is SILENT for 10 min\nالمراقبة والنسخ الاحتياطي والمراسي متوقفة | monitoring, backups and audit anchors are not running`));
+    void deliver('alert', () => sendText(message('alert', DEFAULT_LANG, DEFAULT_LANG === 'ar'
+      ? ['حاوية التشغيل صامتة منذ 10 دقائق', 'المراقبة والنسخ الاحتياطي ومراسي سجل التدقيق متوقفة']
+      : ['The ops container has been silent for 10 minutes', 'Monitoring, backups and audit anchors are not running'])));
   } else if (!silent && silentAlerted) {
     silentAlerted = false;
-    void deliver('alert', () => sendText(`${HEADINGS.resolved}\nحاوية التشغيل تعمل من جديد | The ops container is back`));
+    void deliver('alert', () => sendText(message('resolved', DEFAULT_LANG, [DEFAULT_LANG === 'ar' ? 'حاوية التشغيل تعمل من جديد' : 'The ops container is back'])));
   }
 }, 60_000).unref();
 
@@ -239,8 +241,11 @@ createServer(async (req, res) => {
       req.resume();
       return json(res, { status: 400, body: { error: 'bad_request' } });
     }
-    const heading = url.searchParams.get('kind') === 'security' ? HEADINGS.security : HEADINGS.document;
-    return json(res, await deliver('document', sendDocument(req, size, name, `${heading}\n${caption}`)));
+    const lang = url.searchParams.get('lang');
+    if (lang !== null && !isLang(lang)) { req.resume(); return json(res, { status: 400, body: { error: 'bad_request', problem: 'bad lang' } }); }
+    const heading = url.searchParams.get('kind') === 'security' ? 'security' : 'document';
+    // A caption is plain text for Telegram too: the heading is the only markup.
+    return json(res, await deliver('document', sendDocument(req, size, name, message(heading, asLang(lang), caption.split('\n')))));
   }
 
   if (url.pathname === '/heartbeat') { req.resume(); lastHeartbeat = Date.now(); return json(res, { status: 200, body: { ok: true } }); }
@@ -265,6 +270,9 @@ createServer(async (req, res) => {
   if (!kind) return json(res, { status: 404, body: { error: 'not_found' } });
   const text = body?.text;
   if (typeof text !== 'string' || !text || text.length > 1500) return json(res, { status: 400, body: { error: 'bad_request' } });
-  const full = kind === 'alert' ? `${body.resolved === true ? HEADINGS.resolved : HEADINGS.alert}\n${text}` : kind === 'report' ? `${HEADINGS.report}\n${text}` : text;
+  // Ops may ask for a language (ar | en); without one, the default for messages nobody triggered is used.
+  if (body.lang !== undefined && !isLang(body.lang)) return json(res, { status: 400, body: { error: 'bad_request', problem: 'bad lang' } });
+  const heading = kind === 'alert' ? (body.resolved === true ? 'resolved' : 'alert') : kind === 'report' ? 'report' : kind;
+  const full = message(heading, asLang(body.lang), text.split('\n'));
   json(res, await deliver(kind, () => sendText(full, kind === 'anchor' && body.silent === true)));
 }).listen(Number(process.env.PORT ?? 3000), () => console.log('notifier listening'));

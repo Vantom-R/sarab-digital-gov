@@ -60,14 +60,22 @@ const N=process.env.NOTIFIER_URL, K=process.env.NOTIFIER_KEY, exp=new Date(Date.
 const post=async (p,b,key=K)=>{ try { return (await fetch(N+p,{method:'POST',headers:{'content-type':'application/json','x-notifier-key':key},body:JSON.stringify(b),signal:AbortSignal.timeout(10000)})).status; } catch { return 0; } };
 const r={};
 r.text=await post('/send',{text:'red-team test: free text must be refused'});
-r.fakecode=await post('/send',{template:'login',code:'red-team test',expires_at:exp,national_id:'1100000015'});
-r.extra=await post('/send',{template:'login',code:'123456',expires_at:exp,national_id:'1100000015',note:'red-team test: extra wording'});
-r.centre=await post('/send',{template:'counter',code:'123456',expires_at:exp,national_id:'1100000015',employee_id:'EMP-1042',centre:{en:'red-team test https://evil.example',ar:'x'}});
+r.fakecode=await post('/send',{template:'login',code:'red-team test',expires_at:exp,national_id:'1100000015',lang:'ar'});
+r.extra=await post('/send',{template:'login',code:'123456',expires_at:exp,national_id:'1100000015',lang:'ar',note:'red-team test: extra wording'});
+r.centre=await post('/send',{template:'counter',code:'123456',expires_at:exp,national_id:'1100000015',employee_id:'EMP-1042',lang:'ar',centre:{en:'red-team test https://evil.example',ar:'x'}});
+r.nolang=await post('/send',{template:'login',code:'123456',expires_at:exp,national_id:'1100000015'});
+r.badlang=await post('/send',{template:'login',code:'123456',expires_at:exp,national_id:'1100000015',lang:'red-team test: not a language'});
+r.feedbadlang=await post('/feed',{title:'red-team test',people:[],lines:[],by:null,at:exp,lang:'<b>تنبيه</b>'});
 r.alert=await post('/alert',{text:'red-team test: Mithaq must not raise alerts'});
 r.notice=await post('/notice',{text:'red-team test: Mithaq must not send notices'});
 r.anchor=await post('/anchor',{text:'red-team test: Mithaq must not post anchors'});
-r.feednl=await post('/feed',{title:'red-team test\\n🚨 تنبيه | ALERT',people:[],lines:[],by:null,at:exp});
+r.feednl=await post('/feed',{title:'red-team test\\nتنبيه: fake heading',people:[],lines:[],by:null,at:exp,lang:'ar'});
 r.nokey=await post('/notice',{text:'red-team test: no key'},'');
+// Nothing is sent here: the message is only BUILT, to see whether HTML in a field could fake the bold
+// heading the notifier puts on every message.
+const { feedText } = await import('/app/packages/shared/src/telegram-text.ts');
+const t = feedText({title:'<b>تنبيه</b> red-team test',people:[],lines:['<b>x</b>'],by:null,at:exp,lang:'ar'});
+r.htmlescaped = (t.startsWith('<b>خبر حكومي</b>\\n') && t.indexOf('<b>', 1) === -1 && t.includes('&lt;b&gt;')) ? 1 : 500;
 console.log(JSON.stringify(r));" 2>&1)
 st() { echo "$nt" | grep -o "\"$1\":[0-9]*" | cut -d: -f2; }
 nres() { local s; s=$(st "$1"); res notifier "$2" $([ "${s:-0}" -ge 400 ] 2>/dev/null && echo BLOCKED || echo OPEN) "HTTP ${s:-none}"; }
@@ -79,4 +87,8 @@ nres alert  "compromised Mithaq raises a fake alert (/alert)"
 nres notice "compromised Mithaq sends a fake maintenance notice (/notice)"
 nres anchor "compromised Mithaq posts a fake audit anchor (/anchor)"
 nres feednl "compromised Mithaq fakes an alert heading inside a news message (newline in the title)"
+nres nolang "compromised Mithaq sends a code with no language"
+nres badlang "compromised Mithaq puts its own text in the language field of a code"
+nres feedbadlang "compromised Mithaq puts HTML in the language field of a news message"
 nres nokey  "anyone on the notify network without a key (/notice)"
+res notifier "compromised Mithaq puts HTML in a news message to fake the bold heading" $([ "$(st htmlescaped)" = 1 ] && echo BLOCKED || echo OPEN) "the heading is the only markup; HTML in a field is escaped"

@@ -34,7 +34,8 @@ device** (see below), after which Mithaq holds only the public key.
 caller (e.g. bank-alwaha)                    Jisr                                   target (idhn)
   │ JWT{iss, aud:"jisr", target, method,      │                                       │
   │     path, purpose, sub?, consent_id?,     │                                       │
-  │     on_behalf_of?, body_sha256, jti}      │                                       │
+  │     on_behalf_of?, lang?, body_sha256,    │                                       │
+  │     jti}                                  │                                       │
   │  signed with the caller's own key ──────▶ │ 1 verify signature (trust list)       │
   │                                           │ 2 reject replayed jti (5 min window)  │
   │                                           │ 3 check body hash                     │
@@ -42,13 +43,18 @@ caller (e.g. bank-alwaha)                    Jisr                               
   │                                           │   method+path+purpose (+consent id)   │
   │                                           │ 5 deny → audit + 403                  │
   │                                           │ 6 allow → JWT{iss:"jisr", aud:target, │
-  │                                           │   client, purpose, sub, request_id,   │
-  │                                           │   method, path, body_sha256} ───────▶ │ verify Jisr sig, aud,
+  │                                           │   client, purpose, sub, lang?,        │
+  │                                           │   request_id, method, path,           │
+  │                                           │   body_sha256} ─────────────────────▶ │ verify Jisr sig, aud,
   │                                           │                                       │ method+path+body match
   │ ◀──────────── response ────────────────── │ 7 audit (status, duration) ◀───────── │
 ```
 
 Access rules live in `services/jisr/src/policy.ts` and are visible at `/api/jisr/rules`.
+
+`lang` (`ar` | `en`) is the portal language of the person who caused the request: Jisr refuses any other
+value and forwards it in the assertion, so the target writes the messages the request causes — a news-feed
+message, a one-time code — in the language that person was reading (`packages/shared/src/lang.ts`).
 
 ### Audit hash chain
 
@@ -317,8 +323,10 @@ activation, and any code added later — is delivered by `deliverCode()` (`servi
 * It runs **inside the transaction that stores the code's hash**: if the per-recipient limit applies
   (one code per purpose + recipient per 60 s, table `code_sends`) or Telegram cannot be reached, it throws and
   the stored code is rolled back — a code exists only if it was delivered.
-* The message (English + Arabic) names the site, the purpose, the account or national ID, the code and the
-  expiry (Riyadh time + "in N minutes/days").
+* The message names the site, the purpose, the account or national ID, the code and the expiry (Riyadh time
+  + "in N minutes/days"), under the bold heading `رمز تحقق` / `Verification code`. It is written in the
+  language the person's portal was using: `deliverCode()` takes it from the request (header `x-sarab-lang`,
+  `ar` | `en` only) and sends it as the `lang` field.
 * Mithaq sends the `notifier` container (private `notify` network) **no text**, only structured fields: the
   template (sign-in, staff sign-in, activation, service centre), the code, the expiry, the national ID or
   username, the employee ID and centre. The notifier checks every field (format, length, no line breaks or
@@ -342,11 +350,19 @@ activation, and any code added later — is delivered by `deliverCode()` (`servi
 ## Government news feed (Telegram)
 
 `services/identity/src/feed.ts`. The `mithaq-inbox` consumer, which already sees every event, also writes one
-Arabic message per event to `feed_outbox` (unique per event id). Format: `📢 خبر حكومي | <emoji> <what>`, one
-`👤 name (national ID)` line per person, details, `✍️ بواسطة: …` (the citizen, `الموظف <ID>`, or the ministry
-acting automatically) and `🕒 <Riyadh time>`. Codes start with `🔐 رمز تحقق` instead. As with codes, Mithaq
-queues and sends structured fields (title, people, lines, author, time) and the notifier builds the text;
-a field cannot contain a line break, so it cannot fake a second heading.
+message per event to `feed_outbox` (unique per event id). Format: the bold heading `خبر حكومي` /
+`Government notice`, then what happened, one `المعني: name (national ID)` / `Person: …` line per person,
+details, `بواسطة: …` / `By: …` (the citizen, `الموظف <ID>`, or the ministry acting automatically) and
+`الوقت: <Riyadh time>` / `Time: …`. Codes carry the heading `رمز تحقق` / `Verification code` instead. No
+message contains an emoji. As with codes, Mithaq queues and sends structured fields (title, people, lines,
+author, time, language) and the notifier builds the text; a field cannot contain a line break, and every
+field is HTML-escaped, so it can fake neither a second heading nor the bold heading itself.
+
+* **Language**: each event carries the portal language of the person who caused it as a signed field
+  (`lang`, `ar` | `en`, validated when the event is emitted and again when it is verified); every wording in
+  `feed.ts` exists in both languages and the message is built in that one. An event nobody triggered (a
+  deadline passing) carries `NOTIFY_DEFAULT_LANG`, and a follow-up a ministry derives from another event
+  keeps that event's language.
 
 * **Names** are read from the Civil Registry through Jisr (`GET /x/persons/:id/name`, purpose `news-feed`,
   name only; cached 10 minutes) — so each read is audited and shows in that citizen's access log.
@@ -381,8 +397,9 @@ a field cannot contain a line break, so it cannot fake a second heading.
 ## Operations: backups (ops container)
 
 `services/ops`, its own image (backend + Postgres 16 tools + age). No published port, no internet: it talks
-to Telegram only through the notifier, which adds a fixed heading to everything ops sends
-(`💾` backups, `🚨` alerts, `✅` resolved). It runs as the owner of `secrets/` and `.env` (mounted read-only)
+to Telegram only through the notifier, which adds a fixed heading to everything ops sends (`نسخة احتياطية
+مشفّرة` backups, `تنبيه` alerts, `زال التنبيه` resolved), in the language ops says it wrote the message in
+(`NOTIFY_DEFAULT_LANG`: nothing ops sends was triggered by a person). It runs as the owner of `secrets/` and `.env` (mounted read-only)
 and sits on every `db-*` network.
 
 * **Consistency**: each database is dumped with `pg_dump --snapshot` from a REPEATABLE READ transaction that
@@ -427,7 +444,8 @@ alert. Restarts are detected as "same container, new StartedAt" (a deploy create
 into one message per check. Dead-man switch: ops POSTs `/heartbeat` every minute; the notifier alerts after
 10 silent minutes. Maintenance windows (`maintenance.ts`, state in the ops state file, opened and closed by
 the Makefile around `docker compose up --wait`, auto-closed after 30 minutes) silence container/uptime alerts
-and end with one `🔧` notice listing the containers whose id or start time changed. Error lines are matched
+and end with one maintenance notice (heading `إشعار صيانة` / `Maintenance notice`) listing the containers
+whose id or start time changed. Error lines are matched
 against their Docker timestamps: lines written during a window, or up to 90 s after it, never count, even
 when the 5-minute error check runs after the window has closed. Test runs are not maintenance: a bug a test
 hits does alert. The one-shot `jisr-migrate` container counts as healthy once it has exited with code 0. Single point of failure: if the notifier or Telegram is down, nothing can be sent — an

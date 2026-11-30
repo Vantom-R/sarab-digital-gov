@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useI18n } from './i18n.tsx';
 import { useSession, type Session } from './session.tsx';
-import { Loading, PageTitle, useAnnounce } from './a11y.tsx';
+import { Loading, PageTitle, TitleProvider, useAnnounce } from './a11y.tsx';
 import { Home } from './pages/Home.tsx';
 import { NotFound } from './pages/NotFound.tsx';
 import { Login } from './pages/Login.tsx';
@@ -105,7 +105,7 @@ function Header() {
 export function App() {
   const { t } = useI18n();
   return (
-    <>
+    <TitleProvider>
       <a className="skip-link" href="#main">{t('skipToContent')}</a>
       <Header />
       <SessionTimeout />
@@ -153,6 +153,6 @@ export function App() {
           <a href="/api/jisr/events" lang="en">Event-bus policy (JSON)</a>
         </p>
       </footer>
-    </>
+    </TitleProvider>
   );
 }

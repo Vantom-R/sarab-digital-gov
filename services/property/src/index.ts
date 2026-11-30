@@ -118,6 +118,7 @@ app.post('/x/vehicles/:plate/renewals', {
     await emitEvent(c, 'property.vehicle.renewed', {
       subjects: [...new Set([v.owner_id, ...(who.onBehalfOf.startsWith('delegate:') ? [who.by] : [])])], correlationId: id,
       data: { plate, make: v.make, model: v.model, new_expiry: u.registration_expiry, renewed_by: who.by, on_behalf_of: who.onBehalfOf, fee: RENEWAL_FEE },
+      lang: ctx.lang,
     });
     return { renewal_id: id, plate, old_expiry: v.registration_expiry, new_expiry: u.registration_expiry, fee: RENEWAL_FEE, ...status(u.registration_expiry) };
   });

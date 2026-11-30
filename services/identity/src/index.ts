@@ -12,6 +12,7 @@ import { createService, start, httpError, S } from '#shared/http.ts';
 import { createDb, migrate, tx } from '#shared/db.ts';
 import { hashPassword, verifyPassword, loadOwnKey, randomId, sha256hex } from '#shared/crypto.ts';
 import { installJisrGuard, requireJisr, jisrCall } from '#shared/jisr.ts';
+import { requestLang } from '#shared/lang.ts';
 import { issueSession, requireSession, readSession, setSessionCookie, SESSION_COOKIE, SESSION_MAX_SECONDS, type Role } from '#shared/session.ts';
 import { issueSdJwt, presentSdJwt } from '#shared/sdjwt.ts';
 import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
@@ -489,7 +490,7 @@ app.post('/x/presentations', {
 const selfService = (target: string, suffix: string, summary: string) =>
   app.get(`/api/identity/me/${suffix}`, { schema: { tags: ['citizen'], summary, security: [{ session: [] }] } }, async (req) => {
     const s = await requireSession(req, ['citizen']);
-    return jisrCall({ target, method: 'GET', path: `/x/persons/${s.sub}/${suffix}`, purpose: 'citizen-self-service', subject: s.sub, onBehalfOf: 'self' });
+    return jisrCall({ target, method: 'GET', path: `/x/persons/${s.sub}/${suffix}`, purpose: 'citizen-self-service', subject: s.sub, onBehalfOf: 'self', lang: requestLang(req) });
   });
 selfService('education', 'education', 'My qualifications (from the Ministry of Education, via Jisr)');
 selfService('health', 'health', 'My health summary (from the Ministry of Health, via Jisr)');

@@ -184,7 +184,7 @@ app.post('/x/persons', {
     const links = { father_id: father?.national_id ?? null, mother_id: mother?.national_id ?? null, spouse_id: spouse?.national_id ?? null };
     await emitEvent(c, 'registry.person.registered', {
       subjects: [nationalId, ...Object.values(links).filter((x): x is string => !!x)],
-      correlationId: ctx.requestId,
+      correlationId: ctx.requestId, lang: ctx.lang,
       data: { national_id: nationalId, reason: b.reason, actor: ctx.onBehalfOf, ...links },
     });
     return nationalId;

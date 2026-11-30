@@ -3,6 +3,8 @@
 //  * keyboard/focus behaviour: skip link first, focus moves to <h1> after navigation
 //  * live-region announcements exist
 //  * a real WebAuthn passkey registration + sign-in using Chrome's virtual authenticator
+//  * the window title (what NVDA+T reads) on EVERY route, in both languages: on load, once the page has
+//    settled, and after switching the language without reloading
 // Automated tools catch ~30–40% of accessibility issues; manual NVDA/VoiceOver testing is still needed.
 import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -899,6 +901,70 @@ const sess2 = await p3.evaluate(async () => (await (await fetch('/api/identity/w
 check('"Stay signed in" extends the session on the server (same sign-in time)', sess2?.exp > sess.exp && sess2.auth_time === sess.auth_time, JSON.stringify({ before: sess?.exp, after: sess2?.exp }));
 check('extension is announced', ((await p3.locator('[aria-live="polite"]').textContent()) ?? '').includes('مُدّدت'));
 await ctx3.close();
+
+// ---------- Window title on every route, in both languages ----------
+// A screen-reader user reads the window title with NVDA+T. It must be in the language the site is showing
+// at that moment: right after the page loads (before the app has fetched anything), once the page has
+// settled, and after switching the language without reloading.
+console.log('Window title follows the language on every route');
+{
+  const ARABIC = /[\u0600-\u06FF]/;
+  // Titles can hold a person's name or a plate; those are the same in both languages, so the check is:
+  // Arabic text must appear in Arabic, and must NOT appear in English.
+  const wrongLanguage = (title, lang) => (lang === 'ar' ? !ARABIC.test(title) : ARABIC.test(title));
+  const PUBLIC_ROUTES = ['/', '/login', '/activate', '/bank', '/bank/callback', '/no-such-page'];
+  // The last two carry an id that does not exist: the page shows its error, and the title must still be
+  // the route's own title, in the right language.
+  const CITIZEN_ROUTES = ['/citizen', '/citizen/inbox', '/citizen/life-events', '/citizen/delegations', '/citizen/sign',
+    '/citizen/acting/none', '/consent/none'];
+  const STAFF_ROUTES = ['/counter', '/registry', '/births/report', '/manage', `/manage/${PERSONA.layla}`,
+    `/manage/${PERSONA.layla}/civil`, `/manage/${PERSONA.layla}/education`, `/manage/${PERSONA.layla}/labor`,
+    `/manage/${PERSONA.layla}/property`, `/manage/${PERSONA.layla}/health`,
+    '/admin', '/admin/audit', '/admin/counter-actions', '/admin/integrity', '/admin/sessions', '/admin/consent'];
+  const SWITCH = { ar: 'Switch to English', en: 'التبديل إلى العربية' };
+
+  /** Visits every route in `lang` and checks the title at load, once settled, and after switching language. */
+  async function titleRun(label, lang, routes, signIn) {
+    const ctx = await newCtx({ locale: lang });
+    // The portal remembers the language in localStorage; set it before the first script runs.
+    await ctx.addInitScript(`try { localStorage.setItem('sarab.lang', ${JSON.stringify(lang)}); } catch (e) {}`);
+    const p = await ctx.newPage();
+    if (signIn) await signIn(p);
+    const onLoad = [];
+    const settled = [];
+    const switched = [];
+    for (const route of routes) {
+      await p.goto(BASE + route);
+      if (wrongLanguage(await p.title(), lang)) onLoad.push(`${route}: ${await p.title()}`);
+      await p.locator('h1').first().waitFor({ timeout: 15000 }).catch(() => {});
+      await p.waitForTimeout(400);
+      if (wrongLanguage(await p.title(), lang)) settled.push(`${route}: ${await p.title()}`);
+      // Switch the language with the button (no reload): the title must follow at once.
+      const other = lang === 'ar' ? 'en' : 'ar';
+      await p.getByRole('button', { name: SWITCH[lang] }).click();
+      await p.waitForTimeout(300);
+      if (wrongLanguage(await p.title(), other)) switched.push(`${route}: ${await p.title()}`);
+      await p.getByRole('button', { name: SWITCH[other] }).click();
+      await p.waitForTimeout(100);
+    }
+    check(`title (${label}, ${lang}): in the right language the moment the page loads`, onLoad.length === 0, onLoad.join('\n'));
+    check(`title (${label}, ${lang}): in the right language once the page has settled`, settled.length === 0, settled.join('\n'));
+    check(`title (${label}, ${lang}): follows a language switch without reloading`, switched.length === 0, switched.join('\n'));
+    await ctx.close();
+  }
+
+  const signInAs = (username, password) => async (p) => {
+    const otp = await loginWithPassword(p, username, password);
+    await p.getByLabel(/sent by Telegram|عبر تيليجرام/).fill(otp);
+    await p.getByRole('button', { name: /تحقق وادخل|Verify and sign in/ }).click();
+    await p.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 }).catch(() => {});
+  };
+  for (const lang of ['ar', 'en']) {
+    await titleRun('public pages', lang, PUBLIC_ROUTES);
+    await titleRun('citizen pages', lang, CITIZEN_ROUTES, signInAs(PERSONA.layla, DEMO_PASSWORD));
+    await titleRun('staff pages', lang, STAFF_ROUTES, signInAs('test', TEST_STAFF_PASSWORD));
+  }
+}
 
 check('no browser console errors', consoleErrors.length === 0, consoleErrors.join('\n'));
 await browser.close();

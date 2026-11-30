@@ -17,6 +17,7 @@ import { tx } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
 import { jisrCall, requireJisr, type JisrContext } from '#shared/jisr.ts';
 import { emitEvent, onEvents } from '#shared/events.ts';
+import { defaultLang, type Lang } from '#shared/lang.ts';
 import { ID_SCHEMA, NAME_DEADLINE_DAYS, failIf, nameProblems } from '#shared/records.ts';
 import type { Bilingual } from '#shared/catalog.ts';
 
@@ -65,7 +66,7 @@ async function loadBirth(c: PoolClient, id: string, parent: string) {
 }
 
 /** Register the child under the confirmed name (caller holds the row lock). */
-async function registerChild(c: PoolClient, nextNationalId: NextId, b: any, p: any, how: 'both' | 'sole' | 'deadline', decidedBy: string) {
+async function registerChild(c: PoolClient, nextNationalId: NextId, b: any, p: any, how: 'both' | 'sole' | 'deadline', decidedBy: string, lang: Lang = defaultLang()) {
   await c.query('SELECT pg_advisory_xact_lock(4711)'); // serialise ID allocation (shared with registrations)
   const mother = await person(c, b.mother_id);
   const father = await person(c, b.father_id);
@@ -85,11 +86,11 @@ async function registerChild(c: PoolClient, nextNationalId: NextId, b: any, p: a
   const parents = [mother.national_id, ...(father ? [father.national_id] : [])];
   const given_name = bi(p.given_name_ar, p.given_name_en);
   await emitEvent(c, 'registry.birth.named', {
-    subjects: parents, correlationId: b.notification_id,
+    subjects: parents, correlationId: b.notification_id, lang,
     data: { notification_id: b.notification_id, given_name, family_name: bi(family.family_name_ar, family.family_name_en), proposed_by: p.proposed_by, confirmed_by: decidedBy, how },
   });
   await emitEvent(c, 'registry.person.born', {
-    subjects: [nationalId, ...parents], correlationId: b.notification_id,
+    subjects: [nationalId, ...parents], correlationId: b.notification_id, lang,
     data: { national_id: nationalId, mother_id: mother.national_id, father_id: father?.national_id ?? null, birth_date: b.birth_date, notification_id: b.notification_id, given_name },
   });
   return nationalId;
@@ -115,7 +116,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
         if (!ins.rowCount) return;
         const b = (await c.query('SELECT name_deadline FROM births WHERE notification_id = $1', [notification_id])).rows[0];
         await emitEvent(c, 'registry.birth.awaiting_name', {
-          subjects: [n.mother_id, ...(n.father_id ? [n.father_id] : [])], correlationId: notification_id,
+          subjects: [n.mother_id, ...(n.father_id ? [n.father_id] : [])], correlationId: notification_id, lang: e.lang,
           data: { notification_id, mother_id: n.mother_id, father_id: n.father_id, child_gender: n.child_gender, birth_date: n.birth_date, hospital: n.hospital, name_deadline: b.name_deadline },
         });
       });
@@ -150,7 +151,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
   }, async (req) => {
     const { nid } = req.params as { nid: string };
     const body = req.body as { parent_id: string; given_name: Bilingual; other_parent_unreachable: boolean };
-    requireNaming(req, body.parent_id);
+    const naming = requireNaming(req, body.parent_id);
     failIf(nameProblems(body.given_name));
     const given = { ar: body.given_name.ar.trim(), en: body.given_name.en.trim() };
     return tx(db, async (c) => {
@@ -163,7 +164,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
         'INSERT INTO birth_name_proposals (notification_id, given_name_ar, given_name_en, proposed_by, awaiting) VALUES ($1,$2,$3,$4,$5) RETURNING id',
         [nid, given.ar, given.en, body.parent_id, awaiting])).rows[0];
       await emitEvent(c, 'registry.birth.name_proposed', {
-        subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: nid,
+        subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: nid, lang: naming.lang,
         data: { notification_id: nid, proposal_id: Number(p.id), given_name: given, proposed_by: body.parent_id, awaiting, other_parent_unreachable: !!(other && body.other_parent_unreachable) },
       });
       return view(c, { ...b });
@@ -180,7 +181,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
   }, async (req) => {
     const { nid } = req.params as { nid: string };
     const { parent_id, proposal_id } = req.body as { parent_id: string; proposal_id: number };
-    requireNaming(req, parent_id);
+    const naming = requireNaming(req, parent_id);
     return tx(db, async (c) => {
       const b = await loadBirth(c, nid, parent_id);
       const p = (await c.query("SELECT * FROM birth_name_proposals WHERE notification_id = $1 AND status = 'open'", [nid])).rows[0];
@@ -190,7 +191,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
       if (p.awaiting ? p.awaiting !== parent_id : p.proposed_by !== parent_id) {
         throw httpError(403, 'other_parent_confirms', 'You proposed this name: the other parent confirms it');
       }
-      const nationalId = await registerChild(c, nextNationalId, b, p, p.awaiting ? 'both' : 'sole', parent_id);
+      const nationalId = await registerChild(c, nextNationalId, b, p, p.awaiting ? 'both' : 'sole', parent_id, naming.lang);
       return view(c, { ...b, status: 'registered', national_id: nationalId, registered_at: new Date().toISOString(), named_by: p.awaiting ? 'both' : 'sole' });
     });
   });
@@ -219,7 +220,7 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
         if (b.overdue_notified) return;
         await c.query('UPDATE births SET overdue_notified = true WHERE notification_id = $1', [notification_id]);
         await emitEvent(c, 'registry.birth.name_overdue', {
-          subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: notification_id,
+          subjects: [b.mother_id, ...(b.father_id ? [b.father_id] : [])], correlationId: notification_id, lang: defaultLang(),
           data: { notification_id, mother_id: b.mother_id, father_id: b.father_id, name_deadline: b.name_deadline },
         });
       }).catch((err) => app.log.error({ err, notification_id }, 'birth deadline sweep failed'));

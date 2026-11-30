@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
 import { jisrCall } from '#shared/jisr.ts';
+import { requestLang } from '#shared/lang.ts';
 import { requireSession } from '#shared/session.ts';
 import { ageOn, isValidNationalId } from '#shared/seed.ts';
 import { HOSPITALS, NAME_DEADLINE_DAYS, failIf, isDate, nameProblems, todayIso, type Problem } from '#shared/records.ts';
@@ -78,7 +79,7 @@ export function registerBirths(app: FastifyInstance, db: Db): void {
     failIf(problems);
 
     const r = await jisrCall<{ notification_id: string; hospital: Bilingual }>({
-      target: 'health', method: 'POST', path: '/x/birth-notifications', purpose: 'birth-notification', subject: b.mother_id, onBehalfOf: staff.tag,
+      target: 'health', method: 'POST', path: '/x/birth-notifications', purpose: 'birth-notification', subject: b.mother_id, onBehalfOf: staff.tag, lang: requestLang(req),
       body: { mother_id: b.mother_id, father_id, child_gender: b.child_gender, birth_date: b.birth_date, hospital_index: b.hospital_index, record_no: b.record_no?.trim() || null, another_baby: !!b.another_baby },
     });
     return {
@@ -132,7 +133,7 @@ export function registerBirths(app: FastifyInstance, db: Db): void {
     if (!b) throw httpError(404, 'not_found', 'No birth for you with this number');
     const other = b.mother.national_id === s.sub ? b.father : b.mother;
     const updated = await jisrCall<any>({
-      target: 'civil-registry', method: 'POST', path: `/x/births/${nid}/proposal`, purpose: 'birth-naming', subject: s.sub, onBehalfOf: 'self',
+      target: 'civil-registry', method: 'POST', path: `/x/births/${nid}/proposal`, purpose: 'birth-naming', subject: s.sub, onBehalfOf: 'self', lang: requestLang(req),
       body: { parent_id: s.sub, given_name, other_parent_unreachable: !!other && !(await activated(db, other.national_id)) },
     });
     return forParent(updated, s.sub);
@@ -149,7 +150,7 @@ export function registerBirths(app: FastifyInstance, db: Db): void {
     const { nid } = req.params as { nid: string };
     const { proposal_id } = req.body as { proposal_id: number };
     const updated = await jisrCall<any>({
-      target: 'civil-registry', method: 'POST', path: `/x/births/${nid}/confirmation`, purpose: 'birth-naming', subject: s.sub, onBehalfOf: 'self',
+      target: 'civil-registry', method: 'POST', path: `/x/births/${nid}/confirmation`, purpose: 'birth-naming', subject: s.sub, onBehalfOf: 'self', lang: requestLang(req),
       body: { parent_id: s.sub, proposal_id },
     });
     return forParent(updated, s.sub);

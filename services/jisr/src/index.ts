@@ -9,6 +9,7 @@ import { PURPOSES } from '#shared/catalog.ts';
 import { MEMBER_URLS, DELEGATED_PURPOSES, matchPath, methodAllowed } from './policy.ts';
 import { RECORD_MINISTRIES, RECORD_PURPOSE, SEARCH_SUBJECT } from '#shared/records.ts';
 import { verifyActToken, actorTag } from '#shared/delegation.ts';
+import { isLang } from '#shared/lang.ts';
 import { bus, onEvents } from '#shared/events.ts';
 import { EVENT_TYPES, STREAM, SUBJECT_ROOT, SUBSCRIPTIONS, subjectFor } from '#shared/event-policy.ts';
 import { GENESIS, entryHash as chainEntryHash, verifyChain as verifyChainWith, type AuditEntry } from './chain.ts';
@@ -126,10 +127,15 @@ app.post('/x/exchange', { schema: { tags: ['exchange (internal)'], summary: 'For
     }
   }
 
+  // The caller may say which language the person was using (ar | en): the target writes its messages
+  // (news feed, codes) in it. Anything else is refused rather than silently changed.
+  if (claims.lang !== undefined && !isLang(claims.lang)) return deny(reply, base, 400, 'lang must be "ar" or "en"');
+
   // 4. Forward with Jisr's own signed assertion.
   const assertion = await new SignJWT({
     client: claims.iss, purpose: claims.purpose, consent_id: claims.consent_id, on_behalf_of: claims.on_behalf_of,
     ...(claims.act ? { act: claims.act } : {}),
+    ...(claims.lang ? { lang: claims.lang } : {}),
     request_id: requestId, method: claims.method, path: claims.path, body_sha256: claims.body_sha256,
     ...(claims.sub ? { sub: claims.sub } : {}),
   })

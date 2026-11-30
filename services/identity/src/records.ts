@@ -13,6 +13,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db } from '#shared/db.ts';
 import { httpError } from '#shared/http.ts';
 import { jisrCall } from '#shared/jisr.ts';
+import { defaultLang, requestLang, type Lang } from '#shared/lang.ts';
 import { issueActToken } from '#shared/delegation.ts';
 import { CITIES, DISTRICTS, isValidNationalId } from '#shared/seed.ts';
 import { RECORD_MINISTRIES, RECORD_OPTIONS, RECORD_PURPOSE, SEARCH_SUBJECT, type RecordMinistry } from '#shared/records.ts';
@@ -28,12 +29,13 @@ async function staffToken(staff: Staff, ministry: RecordMinistry, subject: strin
   return issueActToken({ grantor: subject, delegate: staff.employee_id, scopes: [m.scope], delegationId: `staff:${staff.employee_id}`, audience: m.target, kind: 'employee' });
 }
 
-/** One record-maintenance call to a ministry, through Jisr, as this employee. */
-export async function recordCall<T = any>(staff: Staff, ministry: RecordMinistry, method: Method, id: string, rest = '', body?: unknown): Promise<T> {
+/** One record-maintenance call to a ministry, through Jisr, as this employee. `lang` is the language the
+ *  employee's portal was using: the ministry's event, and so the news-feed message, is written in it. */
+export async function recordCall<T = any>(staff: Staff, ministry: RecordMinistry, method: Method, id: string, rest = '', body?: unknown, lang: Lang = defaultLang()): Promise<T> {
   const m = RECORD_MINISTRIES[ministry];
   return jisrCall<T>({
     target: m.target, method, path: `/x/records/persons/${id}${rest}`, purpose: RECORD_PURPOSE, subject: id,
-    onBehalfOf: staff.tag, act: await staffToken(staff, ministry, id), body,
+    onBehalfOf: staff.tag, act: await staffToken(staff, ministry, id), body, lang,
   });
 }
 
@@ -118,7 +120,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     const act = await staffToken(staff, 'civil', SEARCH_SUBJECT);
     return jisrCall({
       target: 'civil-registry', method: 'GET', path: `/x/records/search?q=${encodeURIComponent(q)}`, purpose: RECORD_PURPOSE,
-      subject: SEARCH_SUBJECT, onBehalfOf: staff.tag, act,
+      subject: SEARCH_SUBJECT, onBehalfOf: staff.tag, act, lang: requestLang(req),
     });
   });
 
@@ -168,7 +170,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       const birth = await birthDate(staff, id);
       datesAfterBirth(m, segs.length ? `/${segs[0]}` : '', req.body, birth);
     }
-    return recordCall(staff, m, method, id, rest, method === 'POST' || method === 'PUT' ? (req.body ?? {}) : undefined);
+    return recordCall(staff, m, method, id, rest, method === 'POST' || method === 'PUT' ? (req.body ?? {}) : undefined, requestLang(req));
   };
   const opts = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { tags, security, summary: 'Read or change a record in one ministry (forwarded through Jisr as this employee)' } };
   for (const url of ['/api/identity/manage/:ministry/persons/:id', '/api/identity/manage/:ministry/persons/:id/*']) {

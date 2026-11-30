@@ -1,4 +1,6 @@
-// Monitoring: checks every minute, alerts through the notifier ("🚨 تنبيه | ALERT", then "✅ … RESOLVED").
+// Monitoring: checks every minute, alerts through the notifier (heading "تنبيه" / "Alert", then
+// "زال التنبيه" / "Alert cleared"). Nobody triggers these messages, so they are written in the one
+// language NOTIFY_DEFAULT_LANG names (services/ops/src/text.ts).
 //
 //   containers   every container of the project: running? healthy? restarted (and OOM-killed)? missing?
 //                memory close to its limit? — read through a read-only Docker API proxy (GET /containers only)
@@ -17,6 +19,7 @@ import { notifierKey, postText } from './notify.ts';
 import { load, save } from './state.ts';
 import { duringMaintenance, endMaintenance, inMaintenance, loadMaintenance, maintenanceWindows } from './maintenance.ts';
 import { hhmmToMinutes, riyadh, riyadhDay, riyadhHM, riyadhMinutes, TZ_LABEL } from '#shared/time.ts';
+import { OPS_LANG, tr } from './text.ts';
 
 const DOCKER = process.env.DOCKER_API ?? 'http://docker-api:2375';
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:8080';
@@ -38,7 +41,9 @@ export const snapshot: Record<string, unknown> = {};
 
 let maint = false;          // inside a maintenance window this tick
 let afterMaint = false;     // first tick after a window closed: containers were replaced on purpose
-const ago = (ms: number) => (ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`);
+const ago = (ms: number) => (ms < 3_600_000
+  ? tr({ ar: `${Math.round(ms / 60_000)} دقيقة`, en: `${Math.round(ms / 60_000)} min` })
+  : tr({ ar: `${(ms / 3_600_000).toFixed(1)} ساعة`, en: `${(ms / 3_600_000).toFixed(1)} h` }));
 async function getJson(url: string, timeout = 10_000, headers: Record<string, string> = {}): Promise<any> {
   const r = await fetch(url, { signal: AbortSignal.timeout(timeout), headers });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -56,7 +61,7 @@ async function problem(key: string, text: string, after = 2): Promise<void> {
   a.count++; a.text = text; a.clear = 0;
   st.alerts[key] = a;
   if (!a.notified && a.count >= after) {
-    await postText('/alert', { text: `${text}\nمنذ | since ${riyadhHM(a.since)} ${TZ_LABEL.ar}` });
+    await postText('/alert', { text: `${text}\n${tr({ ar: `منذ ${riyadhHM(a.since)} ${TZ_LABEL.ar}`, en: `since ${riyadhHM(a.since)} ${TZ_LABEL.en}` })}` });
     a.notified = true;
     st.day.alerts++;
   }
@@ -68,7 +73,7 @@ async function ok(key: string, text: string, okAfter = 1): Promise<void> {
   a.clear = (a.clear ?? 0) + 1;
   if (a.notified && a.clear < okAfter) return;
   delete st.alerts[key];
-  if (a.notified) await postText('/alert', { resolved: true, text: `${text}\nاستمر | lasted ${ago(Date.now() - a.since)}` });
+  if (a.notified) await postText('/alert', { resolved: true, text: `${text}\n${tr({ ar: `استمر ${ago(Date.now() - a.since)}`, en: `lasted ${ago(Date.now() - a.since)}` })}` });
 }
 /** One-off event: no "resolved". */
 async function event(text: string): Promise<void> {
@@ -94,25 +99,27 @@ async function checkContainers(): Promise<void> {
     const wasDown = !!st.alerts[`down:${svc}`];   // its comeback is reported as "back up", not also as a restart
     // One-shot set-up containers (jisr-migrate) run, finish and stay "exited": that is success, not "down".
     const oneshot = c.Labels?.['sarab.oneshot'] === 'true';
-    if (oneshot && state.Status === 'exited' && state.ExitCode === 0) { healthy++; await ok(`down:${svc}`, `اكتملت المهمة | One-shot job finished: ${svc}`); continue; }
+    if (oneshot && state.Status === 'exited' && state.ExitCode === 0) { healthy++; await ok(`down:${svc}`, tr({ ar: `اكتملت المهمة: ${svc}`, en: `One-shot job finished: ${svc}` })); continue; }
     rows.push({ service: svc, state: state.Status, health, restarts: info.RestartCount });
     if (state.Status !== 'running' && !(oneshot && (state.Status === 'created' || state.Status === 'running'))) {
-      await problem(`down:${svc}`, `الحاوية متوقفة | Container DOWN: ${svc}\nالحالة | state: ${state.Status}${state.ExitCode ? ` (exit ${state.ExitCode})` : ''}${state.OOMKilled ? ', killed: out of memory' : ''}`);
+      const how = `${state.Status}${state.ExitCode ? ` (exit ${state.ExitCode})` : ''}`;
+      const oom = state.OOMKilled ? tr({ ar: '، أُوقفت لنفاد الذاكرة', en: ', killed: out of memory' }) : '';
+      await problem(`down:${svc}`, tr({ ar: `الحاوية متوقفة: ${svc}\nالحالة: ${how}${oom}`, en: `Container DOWN: ${svc}\nstate: ${how}${oom}` }));
     } else {
-      await ok(`down:${svc}`, `الحاوية تعمل من جديد | Container back up: ${svc}`);
+      await ok(`down:${svc}`, tr({ ar: `الحاوية تعمل من جديد: ${svc}`, en: `Container back up: ${svc}` }));
     }
     if (state.Status === 'running' && health === 'unhealthy') {
       const last = state.Health?.Log?.at(-1)?.Output?.trim().slice(0, 150) ?? '';
-      await problem(`unhealthy:${svc}`, `الحاوية غير سليمة | Container UNHEALTHY: ${svc}${last ? `\n${last}` : ''}`);
+      await problem(`unhealthy:${svc}`, tr({ ar: `الحاوية غير سليمة: ${svc}${last ? `\n${last}` : ''}`, en: `Container UNHEALTHY: ${svc}${last ? `\n${last}` : ''}` }));
     } else if (state.Status === 'running') {
-      await ok(`unhealthy:${svc}`, `الحاوية سليمة من جديد | Container healthy again: ${svc}`);
+      await ok(`unhealthy:${svc}`, tr({ ar: `الحاوية سليمة من جديد: ${svc}`, en: `Container healthy again: ${svc}` }));
     }
     if (state.Status === 'running' && (health === 'healthy' || health === 'none')) healthy++;
     // Restart = same container, new start time (a deploy creates a NEW container, which is not a restart).
     const prev = st.started[c.Id];
     if (prev && state.StartedAt && prev !== state.StartedAt && !wasDown && !maint && !afterMaint) {
       st.day.restarts++;
-      restarted.push(`${svc}${state.OOMKilled ? ' — نفدت الذاكرة | out of memory (OOM)' : ''} (restarts: ${info.RestartCount})`);
+      restarted.push(`${svc}${state.OOMKilled ? tr({ ar: ' — نفدت الذاكرة', en: ' — out of memory (OOM)' }) : ''} (${tr({ ar: 'عدد مرات إعادة التشغيل', en: 'restarts' })}: ${info.RestartCount})`);
     }
     if (state.StartedAt) st.started[c.Id] = state.StartedAt;
     // Memory close to the container's limit (cache excluded, like `docker stats`).
@@ -122,19 +129,26 @@ async function checkContainers(): Promise<void> {
       const used = (s.memory_stats?.usage ?? 0) - (s.memory_stats?.stats?.inactive_file ?? 0);
       if (limit > 0 && limit < 64 * 1024 ** 3) {
         const pct = Math.round((used / limit) * 100);
-        if (pct >= MEM_LIMIT_ALERT) await problem(`mem:${svc}`, `ذاكرة الحاوية قرب الحد | Container memory HIGH: ${svc} ${pct}% of ${Math.round(limit / 1024 ** 2)} MiB`, 3);
-        else if (pct < MEM_LIMIT_ALERT - 5) await ok(`mem:${svc}`, `ذاكرة الحاوية طبيعية | Container memory normal: ${svc} ${pct}%`);
+        if (pct >= MEM_LIMIT_ALERT) await problem(`mem:${svc}`, tr({ ar: `ذاكرة الحاوية قرب الحد: ${svc} ${pct}% من ${Math.round(limit / 1024 ** 2)} ميبي بايت`, en: `Container memory HIGH: ${svc} ${pct}% of ${Math.round(limit / 1024 ** 2)} MiB` }), 3);
+        else if (pct < MEM_LIMIT_ALERT - 5) await ok(`mem:${svc}`, tr({ ar: `ذاكرة الحاوية طبيعية: ${svc} ${pct}%`, en: `Container memory normal: ${svc} ${pct}%` }));
       }
     }
   }
   // One message per check, so `make restart` gives one alert, not twenty.
-  if (restarted.length) await event(`أُعيد تشغيل ${restarted.length > 1 ? 'حاويات' : 'حاوية'} | Container${restarted.length > 1 ? 's' : ''} RESTARTED${restarted.length > 4 ? ' (probably a manual restart)' : ''}:\n- ${restarted.join('\n- ')}`);
+  if (restarted.length) {
+    const manyAr = restarted.length > 4 ? ' (الأرجح إعادة تشغيل يدوية)' : '';
+    const manyEn = restarted.length > 4 ? ' (probably a manual restart)' : '';
+    await event(tr({
+      ar: `أُعيد تشغيل ${restarted.length > 1 ? 'حاويات' : 'حاوية'}${manyAr}:\n- ${restarted.join('\n- ')}`,
+      en: `Container${restarted.length > 1 ? 's' : ''} RESTARTED${manyEn}:\n- ${restarted.join('\n- ')}`,
+    }));
+  }
   for (const id of Object.keys(st.started)) if (!list.some((c) => c.Id === id)) delete st.started[id];
   // A service that used to exist and has no container at all any more.
   if (maint || afterMaint) st.services = [...seen].sort();   // services added or removed on purpose
   for (const svc of st.services) {
-    if (!seen.has(svc)) await problem(`missing:${svc}`, `الحاوية مفقودة | Container MISSING: ${svc}`, 3);
-    else await ok(`missing:${svc}`, `الحاوية موجودة من جديد | Container present again: ${svc}`);
+    if (!seen.has(svc)) await problem(`missing:${svc}`, tr({ ar: `الحاوية مفقودة: ${svc}`, en: `Container MISSING: ${svc}` }), 3);
+    else await ok(`missing:${svc}`, tr({ ar: `الحاوية موجودة من جديد: ${svc}`, en: `Container present again: ${svc}` }));
   }
   st.services = [...new Set([...st.services, ...seen])].sort();
   const notOk = (rows as any[]).filter((r) => r.state !== 'running' || (r.health !== 'healthy' && r.health !== 'none'))
@@ -147,12 +161,12 @@ async function checkHost(): Promise<void> {
   const fs = statfsSync('/backups');
   const usedPct = Math.round((1 - fs.bavail / fs.blocks) * 100);
   const freeGb = (fs.bavail * fs.bsize) / 1024 ** 3;
-  if (usedPct >= DISK_ALERT) await problem('disk', `القرص ممتلئ تقريبًا | Disk ALMOST FULL: ${usedPct}% used, ${freeGb.toFixed(1)} GB free`, 1);
-  else if (usedPct < DISK_OK) await ok('disk', `مساحة القرص طبيعية | Disk OK: ${usedPct}% used`);
+  if (usedPct >= DISK_ALERT) await problem('disk', tr({ ar: `القرص ممتلئ تقريبًا: ${usedPct}% مستخدمة، ${freeGb.toFixed(1)} غيغابايت متاحة`, en: `Disk ALMOST FULL: ${usedPct}% used, ${freeGb.toFixed(1)} GB free` }), 1);
+  else if (usedPct < DISK_OK) await ok('disk', tr({ ar: `مساحة القرص طبيعية: ${usedPct}% مستخدمة`, en: `Disk OK: ${usedPct}% used` }));
   const mem = Object.fromEntries(readFileSync('/proc/meminfo', 'utf8').split('\n').map((l) => l.split(/:\s+/)).filter((x) => x.length === 2).map(([k, v]) => [k, parseInt(v!, 10)]));
   const availPct = Math.round((mem.MemAvailable! / mem.MemTotal!) * 100);
-  if (availPct < RAM_ALERT) await problem('ram', `الذاكرة منخفضة | Server RAM LOW: ${availPct}% available (${Math.round(mem.MemAvailable! / 1024)} MiB)`, 3);
-  else if (availPct >= RAM_OK) await ok('ram', `ذاكرة الخادم طبيعية | Server RAM OK: ${availPct}% available`);
+  if (availPct < RAM_ALERT) await problem('ram', tr({ ar: `ذاكرة الخادم منخفضة: ${availPct}% متاحة (${Math.round(mem.MemAvailable! / 1024)} ميبي بايت)`, en: `Server RAM LOW: ${availPct}% available (${Math.round(mem.MemAvailable! / 1024)} MiB)` }), 3);
+  else if (availPct >= RAM_OK) await ok('ram', tr({ ar: `ذاكرة الخادم طبيعية: ${availPct}% متاحة`, en: `Server RAM OK: ${availPct}% available` }));
   snapshot.host = { disk_used_pct: usedPct, disk_free_gb: Number(freeGb.toFixed(1)), ram_available_pct: availPct, ram_available_mib: Math.round(mem.MemAvailable! / 1024) };
 }
 
@@ -164,9 +178,9 @@ async function checkInside(): Promise<void> {
       const r = await fetch(GATEWAY + path, { signal: AbortSignal.timeout(10_000), headers: { 'x-real-ip': '127.0.0.9' } });
       if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
       await r.arrayBuffer();
-      await ok(`inside:${name}`, `يعمل من جديد | Back: ${name} (through the gateway)`);
+      await ok(`inside:${name}`, tr({ ar: `يعمل من جديد: ${name} (عبر البوابة)`, en: `Back: ${name} (through the gateway)` }));
     } catch (e) {
-      await problem(`inside:${name}`, `لا يستجيب | NOT RESPONDING: ${name} (through the gateway)\n${(e as Error).message}`);
+      await problem(`inside:${name}`, tr({ ar: `لا يستجيب: ${name} (عبر البوابة)\n${(e as Error).message}`, en: `NOT RESPONDING: ${name} (through the gateway)\n${(e as Error).message}` }));
     }
   }
 }
@@ -174,11 +188,11 @@ async function checkInside(): Promise<void> {
 async function checkOutside(): Promise<void> {
   let p: { status?: number; ms?: number; cert_days_left?: number; error?: string };
   try { p = await getJson(`${NOTIFIER}/probe`, 30_000, notifierKey()); } catch (e) { p = { error: (e as Error).message }; }
-  if (p.status === 200) await ok('outside', `الموقع متاح من الإنترنت من جديد | Public site reachable again (${p.ms} ms)`);
-  else await problem('outside', `الموقع غير متاح من الإنترنت | Public site UNREACHABLE from outside\n${p.error ?? `HTTP ${p.status}`}`);
+  if (p.status === 200) await ok('outside', tr({ ar: `الموقع متاح من الإنترنت من جديد (${p.ms} ملي ثانية)`, en: `Public site reachable again (${p.ms} ms)` }));
+  else await problem('outside', tr({ ar: `الموقع غير متاح من الإنترنت\n${p.error ?? `HTTP ${p.status}`}`, en: `Public site UNREACHABLE from outside\n${p.error ?? `HTTP ${p.status}`}` }));
   if (typeof p.cert_days_left === 'number') {
-    if (p.cert_days_left < 14) await problem('cert', `شهادة TLS تنتهي قريبًا | TLS certificate expires in ${p.cert_days_left} days (renew it on the reverse proxy)`, 1);
-    else await ok('cert', `شهادة TLS جُدّدت | TLS certificate renewed: ${p.cert_days_left} days left`);
+    if (p.cert_days_left < 14) await problem('cert', tr({ ar: `شهادة TLS تنتهي خلال ${p.cert_days_left} يومًا (جدّدها على البروكسي العكسي)`, en: `TLS certificate expires in ${p.cert_days_left} days (renew it on the reverse proxy)` }), 1);
+    else await ok('cert', tr({ ar: `شهادة TLS جُدّدت: تبقى ${p.cert_days_left} يومًا`, en: `TLS certificate renewed: ${p.cert_days_left} days left` }));
   }
   snapshot.outside = p;
 }
@@ -227,8 +241,8 @@ async function checkErrors(): Promise<void> {
     }
     counts[svc] = n;
     st.day.errors += n;
-    if (n >= ERRORS_ALERT) await problem(`errors:${svc}`, `أخطاء كثيرة | Many ERRORS: ${svc}, ${n} in 5 min\n${samples.join('\n')}`, 1);
-    else if (n === 0) await ok(`errors:${svc}`, `لا أخطاء منذ 15 دقيقة | No errors for 15 min: ${svc}`, 3);
+    if (n >= ERRORS_ALERT) await problem(`errors:${svc}`, tr({ ar: `أخطاء كثيرة: ${svc}، ${n} خلال 5 دقائق\n${samples.join('\n')}`, en: `Many ERRORS: ${svc}, ${n} in 5 min\n${samples.join('\n')}` }), 1);
+    else if (n === 0) await ok(`errors:${svc}`, tr({ ar: `لا أخطاء منذ 15 دقيقة: ${svc}`, en: `No errors for 15 min: ${svc}` }), 3);
   }
   logsSince = until;
   snapshot.errors_last_5_min = counts;
@@ -239,10 +253,10 @@ async function checkErrors(): Promise<void> {
 async function checkJobs(): Promise<void> {
   const b = load('backup', { last_ok: 0 } as { last_ok: number; last?: { name: string; size: number } });
   const a = load('anchor', { last_at: 0 } as { last_at: number });
-  if (b.last_ok && Date.now() - b.last_ok > 26 * 3_600_000) await problem('backup-age', `لا نسخة احتياطية حديثة | No backup for ${ago(Date.now() - b.last_ok)}`, 1);
-  else if (b.last_ok) await ok('backup-age', 'النسخ الاحتياطي حديث | Backups are current again');
-  if (a.last_at && Date.now() - a.last_at > 2.5 * 3_600_000) await problem('anchor-age', `لا مرساة حديثة لسجل التدقيق | No audit anchor for ${ago(Date.now() - a.last_at)}`, 1);
-  else if (a.last_at) await ok('anchor-age', 'مراسي سجل التدقيق حديثة | Audit anchors are current again');
+  if (b.last_ok && Date.now() - b.last_ok > 26 * 3_600_000) await problem('backup-age', tr({ ar: `لا نسخة احتياطية منذ ${ago(Date.now() - b.last_ok)}`, en: `No backup for ${ago(Date.now() - b.last_ok)}` }), 1);
+  else if (b.last_ok) await ok('backup-age', tr({ ar: 'النسخ الاحتياطي حديث من جديد', en: 'Backups are current again' }));
+  if (a.last_at && Date.now() - a.last_at > 2.5 * 3_600_000) await problem('anchor-age', tr({ ar: `لا مرساة لسجل التدقيق منذ ${ago(Date.now() - a.last_at)}`, en: `No audit anchor for ${ago(Date.now() - a.last_at)}` }), 1);
+  else if (a.last_at) await ok('anchor-age', tr({ ar: 'مراسي سجل التدقيق حديثة من جديد', en: 'Audit anchors are current again' }));
   snapshot.jobs = { backup: b.last_ok ? { at: riyadh(b.last_ok), age: ago(Date.now() - b.last_ok), mb: b.last ? (b.last.size / 1024 / 1024).toFixed(2) : '?' } : null, anchor_age: a.last_at ? ago(Date.now() - a.last_at) : null };
 }
 
@@ -250,15 +264,28 @@ async function checkJobs(): Promise<void> {
 export function reportText(): string {
   const c = snapshot.containers as any, h = snapshot.host as any, o = snapshot.outside as any, j = snapshot.jobs as any;
   const active = Object.entries(st.alerts).filter(([, a]) => a.notified);
+  const open = active.map(([, a]) => a.text.split('\n')[0]).join('\n- ');
+  if (OPS_LANG === 'ar') {
+    return [
+      `سَراب — ${riyadh(Date.now())} ${TZ_LABEL.ar}`,
+      `الحاويات: ${c ? `${c.healthy}/${c.total} تعمل وسليمة${c.not_ok?.length ? ` — غير سليمة: ${c.not_ok.join('، ')}` : ''}` : 'غير معروف'}`,
+      `الخادم: ذاكرة ${h?.ram_available_pct ?? '؟'}% متاحة، قرص ${h?.disk_used_pct ?? '؟'}% مستخدم (${h?.disk_free_gb ?? '؟'} غيغابايت متاحة)`,
+      `الموقع: ${o?.status === 200 ? `يعمل (${o.ms} ملي ثانية)` : 'لا يعمل'}، شهادة TLS تبقى ${o?.cert_days_left ?? '؟'} يومًا`,
+      `آخر نسخة احتياطية: ${j?.backup ? `${j.backup.at} (قبل ${j.backup.age})، ${j.backup.mb} ميغابايت` : 'لا شيء بعد'}`,
+      `آخر مرساة لسجل التدقيق: ${j?.anchor_age ? `قبل ${j.anchor_age}` : 'لا شيء بعد'}`,
+      `آخر 24 ساعة: ${st.day.alerts} تنبيهًا، ${st.day.restarts} إعادة تشغيل، ${st.day.errors} سطر خطأ`,
+      active.length ? `تنبيهات قائمة (${active.length}):\n- ${open}` : 'لا تنبيهات قائمة',
+    ].join('\n');
+  }
   return [
-    `Sarab — ${riyadh(Date.now())} ${TZ_LABEL.ar}`,
-    `الحاويات | containers: ${c ? `${c.healthy}/${c.total} running and healthy${c.not_ok?.length ? ` — not OK: ${c.not_ok.join(', ')}` : ''}` : 'unknown'}`,
-    `الخادم | server: RAM ${h?.ram_available_pct ?? '?'}% available, disk ${h?.disk_used_pct ?? '?'}% used (${h?.disk_free_gb ?? '?'} GB free)`,
-    `الموقع | public site: ${o?.status === 200 ? `up (${o.ms} ms)` : 'DOWN'}, TLS certificate ${o?.cert_days_left ?? '?'} days left`,
-    `النسخ | last backup: ${j?.backup ? `${j.backup.at} (${j.backup.age} ago), ${j.backup.mb} MB` : 'none yet'}`,
-    `المرساة | last audit anchor: ${j?.anchor_age ? `${j.anchor_age} ago` : 'none yet'}`,
-    `آخر 24 ساعة | last 24 h: ${st.day.alerts} alerts, ${st.day.restarts} restarts, ${st.day.errors} error lines`,
-    active.length ? `تنبيهات قائمة | open alerts (${active.length}):\n- ${active.map(([, a]) => a.text.split('\n')[0]).join('\n- ')}` : 'لا تنبيهات قائمة | no open alerts',
+    `Sarab — ${riyadh(Date.now())} ${TZ_LABEL.en}`,
+    `Containers: ${c ? `${c.healthy}/${c.total} running and healthy${c.not_ok?.length ? ` — not OK: ${c.not_ok.join(', ')}` : ''}` : 'unknown'}`,
+    `Server: RAM ${h?.ram_available_pct ?? '?'}% available, disk ${h?.disk_used_pct ?? '?'}% used (${h?.disk_free_gb ?? '?'} GB free)`,
+    `Public site: ${o?.status === 200 ? `up (${o.ms} ms)` : 'DOWN'}, TLS certificate ${o?.cert_days_left ?? '?'} days left`,
+    `Last backup: ${j?.backup ? `${j.backup.at} (${j.backup.age} ago), ${j.backup.mb} MB` : 'none yet'}`,
+    `Last audit anchor: ${j?.anchor_age ? `${j.anchor_age} ago` : 'none yet'}`,
+    `Last 24 h: ${st.day.alerts} alerts, ${st.day.restarts} restarts, ${st.day.errors} error lines`,
+    active.length ? `Open alerts (${active.length}):\n- ${open}` : 'No open alerts',
   ].join('\n');
 }
 
@@ -280,8 +307,8 @@ export async function monitorTick(): Promise<void> {
   if (running) return;
   running = true;
   const step = async (name: string, f: () => Promise<void>) => {
-    try { await f(); await ok(`monitor:${name}`, `فحص ${name} يعمل من جديد | Monitor check "${name}" works again`); }
-    catch (e) { await problem(`monitor:${name}`, `فحص المراقبة متعطل | Monitor check "${name}" FAILING\n${(e as Error).message.slice(0, 200)}`, 3).catch(() => {}); }
+    try { await f(); await ok(`monitor:${name}`, tr({ ar: `فحص «${name}» يعمل من جديد`, en: `Monitor check "${name}" works again` })); }
+    catch (e) { await problem(`monitor:${name}`, tr({ ar: `فحص المراقبة «${name}» متعطل\n${(e as Error).message.slice(0, 200)}`, en: `Monitor check "${name}" FAILING\n${(e as Error).message.slice(0, 200)}` }), 3).catch(() => {}); }
   };
   try {
     const m = loadMaintenance();

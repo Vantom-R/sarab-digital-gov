@@ -14,6 +14,7 @@ import { httpError } from '#shared/http.ts';
 import { requireJisr } from '#shared/jisr.ts';
 import { randomId } from '#shared/crypto.ts';
 import { emitEvent } from '#shared/events.ts';
+import type { Lang } from '#shared/lang.ts';
 import { incomeBracket } from '#shared/seed-ministries.ts';
 import { failIf, idx, isDate, JOB_EMPLOYERS, JOB_TITLES, NON_JOB_INCOME, NON_JOB_STATUSES, recordParams, requireRecordStaff, STATUS_NAMES, todayIso, type Problem } from '#shared/records.ts';
 
@@ -106,13 +107,15 @@ async function checkJob(c: PoolClient, id: string, b: any, exceptJobId: string |
 export function registerRecords(app: FastifyInstance, db: Db): void {
   const tags = ['record maintenance (via Jisr only)'];
   const sec = [{ jisr: [] }];
-  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId })); };
-  const change = async (c: PoolClient, id: string, action: string, detail: Record<string, unknown>, actor: string, requestId: string) => {
+  // `lang` travels with the Jisr request: the event (and so the news-feed message) is written in the
+  // language the employee's portal was using.
+  const staff = (req: any, id: string) => { const ctx = requireJisr(req); return requireRecordStaff(ctx, AUD, SCOPE, id).then((actor) => ({ actor, requestId: ctx.requestId, lang: ctx.lang })); };
+  const change = async (c: PoolClient, id: string, action: string, detail: Record<string, unknown>, actor: string, requestId: string, lang: Lang) => {
     const before = (await c.query('SELECT status, employer_name, monthly_income FROM employment WHERE national_id = $1', [id])).rows[0] ?? null;
     const after = await recompute(c, id);
     await c.query('INSERT INTO record_changes (national_id, action, detail, actor, jisr_request_id) VALUES ($1,$2,$3,$4,$5)', [id, action, { ...detail, before, after }, actor, requestId]);
     await emitEvent(c, 'labor.employment.changed', {
-      subjects: [id], correlationId: requestId,
+      subjects: [id], correlationId: requestId, lang,
       data: { actor, action, job_employer: detail.employer ?? null, job_title: detail.job_title ?? null, end_date: detail.end_date ?? null, status: after.status, employer: after.employer, income_changed: before?.monthly_income !== after.monthly_income || JSON.stringify(before?.employer_name) !== JSON.stringify(after.employer) },
     });
   };
@@ -126,14 +129,14 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
 
   app.post('/x/records/persons/:id/jobs', { schema: { tags, security: sec, summary: 'Add a job (current or past)', params: recordParams(), body: jobBody } }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as any;
     await tx(db, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`jobs:${id}`]);
       await checkJob(c, id, b, null);
       const jobId = `JOB-${randomId(8)}`.replace(/[^A-Za-z0-9-]/g, '');
       await c.query('INSERT INTO jobs (id, national_id, employer, sector, job_title, monthly_salary, start_date, end_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [jobId, id, ...jobRow(b)]);
-      await change(c, id, 'job.added', { job_id: jobId, employer: JOB_EMPLOYERS[b.employer_index]!.name, job_title: JOB_TITLES[b.job_title_index], end_date: b.end_date ?? null }, actor, requestId);
+      await change(c, id, 'job.added', { job_id: jobId, employer: JOB_EMPLOYERS[b.employer_index]!.name, job_title: JOB_TITLES[b.job_title_index], end_date: b.end_date ?? null }, actor, requestId, lang);
     });
     reply.status(201);
     return read(db, id);
@@ -141,7 +144,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
 
   app.put('/x/records/persons/:id/jobs/:jobId', { schema: { tags, security: sec, summary: 'Correct a job, or record that it ended', params: recordParams({ jobId: JOB_ID }), body: jobBody } }, async (req) => {
     const { id, jobId } = req.params as { id: string; jobId: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as any;
     await tx(db, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`jobs:${id}`]);
@@ -149,19 +152,19 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       if (!old) throw httpError(404, 'not_found', 'No such job for this person');
       await checkJob(c, id, b, jobId);
       await c.query('UPDATE jobs SET employer=$3, sector=$4, job_title=$5, monthly_salary=$6, start_date=$7, end_date=$8 WHERE id=$1 AND national_id=$2', [jobId, id, ...jobRow(b)]);
-      await change(c, id, b.end_date && !old.end_date ? 'job.ended' : 'job.updated', { job_id: jobId, employer: JOB_EMPLOYERS[b.employer_index]!.name, job_title: JOB_TITLES[b.job_title_index], end_date: b.end_date ?? null }, actor, requestId);
+      await change(c, id, b.end_date && !old.end_date ? 'job.ended' : 'job.updated', { job_id: jobId, employer: JOB_EMPLOYERS[b.employer_index]!.name, job_title: JOB_TITLES[b.job_title_index], end_date: b.end_date ?? null }, actor, requestId, lang);
     });
     return read(db, id);
   });
 
   app.delete('/x/records/persons/:id/jobs/:jobId', { schema: { tags, security: sec, summary: 'Remove a job recorded in error', params: recordParams({ jobId: JOB_ID }) } }, async (req) => {
     const { id, jobId } = req.params as { id: string; jobId: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     await tx(db, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`jobs:${id}`]);
       const old = (await c.query('DELETE FROM jobs WHERE id = $1 AND national_id = $2 RETURNING employer', [jobId, id])).rows[0];
       if (!old) throw httpError(404, 'not_found', 'No such job for this person');
-      await change(c, id, 'job.removed', { job_id: jobId, employer: old.employer }, actor, requestId);
+      await change(c, id, 'job.removed', { job_id: jobId, employer: old.employer }, actor, requestId, lang);
     });
     return read(db, id);
   });
@@ -174,7 +177,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
     },
   }, async (req) => {
     const { id } = req.params as { id: string };
-    const { actor, requestId } = await staff(req, id);
+    const { actor, requestId, lang } = await staff(req, id);
     const b = req.body as { status: (typeof NON_JOB_STATUSES)[number]; monthly_income: number };
     const problems: Problem[] = [];
     if ((b.status === 'job_seeking' || b.status === 'student') && b.monthly_income !== 0) problems.push({ field: 'monthly_income', code: 'must_be_zero' });
@@ -184,7 +187,7 @@ export function registerRecords(app: FastifyInstance, db: Db): void {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`jobs:${id}`]);
       await c.query(`INSERT INTO employment (national_id, status, status_name, monthly_income, income_source, base_status, base_income) VALUES ($1,$2,$3,$4,$5,$2,$4)
                      ON CONFLICT (national_id) DO UPDATE SET base_status = $2, base_income = $4`, [id, b.status, STATUS_NAMES[b.status], b.monthly_income, NON_JOB_INCOME[b.status]]);
-      await change(c, id, 'status.set', { status: b.status, monthly_income: b.monthly_income }, actor, requestId);
+      await change(c, id, 'status.set', { status: b.status, monthly_income: b.monthly_income }, actor, requestId, lang);
     });
     return read(db, id);
   });

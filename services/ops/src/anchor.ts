@@ -10,17 +10,19 @@
 //   3. checks that the chain still contains every earlier anchor (same hash at the same entry number) and
 //      that the signed head is in it. Rewriting any entry — even recomputing every later hash — changes the
 //      hash of every later anchor, so it cannot go unnoticed;
-//   4. keeps the new anchor in ./backups/.anchors.jsonl and posts it to Telegram (heading "⚓"): silently
-//      every hour, and once a day as a normal message with a plain summary.
-// Any problem becomes an alert ("🚨"). `make audit-verify` runs the same checks on demand, and can check
-// anchors pasted from Telegram (the independent copy).
+//   4. keeps the new anchor in ./backups/.anchors.jsonl and posts it to Telegram (the notifier's heading
+//      "مرساة سجل التدقيق" / "Audit anchor"): silently every hour, and once a day as a normal message
+//      with a plain summary.
+// Any problem becomes an alert. `make audit-verify` runs the same checks on demand, and can check anchors
+// pasted from Telegram (the independent copy).
 import { appendFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import pg from 'pg';
 import { jwtVerify } from 'jose';
 import '#shared/db.ts';
 import { memberPublicKey } from '#shared/crypto.ts';
 import { verifyChain } from '../../jisr/src/chain.ts';
-import { riyadhAr } from '#shared/time.ts';
+import { riyadhIn } from '#shared/time.ts';
+import { OPS_LANG, tr } from './text.ts';
 
 const JISR = process.env.JISR_URL ?? 'http://jisr:3000';
 export const ANCHORS = process.env.ANCHOR_FILE ?? '/backups/.anchors.jsonl';
@@ -91,13 +93,15 @@ export async function fetchHead(): Promise<Anchor> {
   return { ...p, signed: j.signed };
 }
 
-/** The daily anchor message: a plain one-line summary first, the technical proof at the end. */
+/** The daily anchor message: a plain summary first, the technical proof at the end. */
 export function anchorText(a: Anchor, check: AnchorCheck): string {
   return [
-    `✅ سجل التدقيق سليم — ${a.seq} عملية`,
-    `⚓ المرساة اليومية لسجل التدقيق | Daily audit anchor — ${riyadhAr(a.at)}`,
-    `فُحصت السلسلة كاملة (${check.entries} سجل) وطابقت ${check.checked} مرساة محفوظة على الخادم`,
-    `Chain recomputed (${check.entries} entries); ${check.checked} anchors kept on the server match.`,
+    tr({ ar: `المرساة اليومية — ${riyadhIn(a.at, OPS_LANG)}`, en: `Daily anchor — ${riyadhIn(a.at, OPS_LANG)}` }),
+    tr({ ar: `سجل التدقيق سليم: ${a.seq} عملية`, en: `The audit log is intact: ${a.seq} operations` }),
+    tr({
+      ar: `فُحصت السلسلة كاملة (${check.entries} سجل) وطابقت ${check.checked} مرساة محفوظة على الخادم`,
+      en: `Chain recomputed (${check.entries} entries); ${check.checked} anchors kept on the server match`,
+    }),
     '',
     `#${a.seq}`,
     `hash: ${a.hash}`,
@@ -108,7 +112,7 @@ export function anchorText(a: Anchor, check: AnchorCheck): string {
 /** The hourly copy, sent without sound or notification: just the proof (make audit-verify TEXT=… reads it). */
 export function silentAnchorText(a: Anchor): string {
   return [
-    `⚓ مرساة الساعة (صامتة) | Hourly audit anchor (silent) — ${riyadhAr(a.at)}`,
+    tr({ ar: `مرساة الساعة (صامتة) — ${riyadhIn(a.at, OPS_LANG)}`, en: `Hourly anchor (silent) — ${riyadhIn(a.at, OPS_LANG)}` }),
     `#${a.seq}`,
     `hash: ${a.hash}`,
     `signed: ${a.signed}`,

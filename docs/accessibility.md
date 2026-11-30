@@ -21,7 +21,7 @@ VoiceOver testing that still has to be done by a person.
 | 2.1.1 Keyboard / 2.1.2 No trap | Everything works with Tab/Shift+Tab/Enter/Space; automated Tab-through audit on 7 screens finds no trap. |
 | 2.2.1 Timing adjustable | **Added in Phase 5:** 2 minutes before the 30-minute session ends, an `alertdialog` takes focus and offers **Stay signed in** (extends by 30 minutes, up to 12 hours) or Sign out; focus returns where it was. |
 | 2.4.1 Bypass blocks | "Skip to main content" is the first Tab stop. |
-| 2.4.2/2.4.3 Titles and focus order | Every route sets a unique `document.title`; after client-side navigation focus moves to the new `h1`. |
+| 2.4.2/2.4.3 Titles and focus order | Every route sets a unique `document.title`, **always in the language the site is showing** — one effect owns the title (`TitleProvider` in `portal/src/a11y.tsx`): each route has a translated default title, a page registers a better one (a name, a ministry, a result) with `<PageTitle>`, and the title is rebuilt on every language switch and route change. The title is set in the app's first render — before the page's `load` event and before any data arrives — so the window title (NVDA+T) is in the right language from the moment the page is usable; `index.html` carries the Arabic title for the instant before that and for JavaScript being off (no inline script: the CSP allows none). After client-side navigation focus moves to the new `h1`. |
 | 2.4.7/2.4.11/2.4.13 Focus visible / not obscured / appearance | 3 px outline + 6 px halo on every focusable element, also in forced-colours mode (`Highlight`). **Phase 5 fix:** date inputs now show the ring when an inner day/month/year segment has focus. |
 | 2.5.8 Target size | Buttons ≥ 24×24 px (axe `target-size`). |
 | 3.1.1/3.1.2 Language | `<html lang dir>` switches with the UI language; English fragments inside Arabic pages (API names, rule descriptions, makes of car) carry `lang="en" dir="ltr"`; IDs, plates and hashes carry an explicit `dir`. |
@@ -53,6 +53,10 @@ VoiceOver testing that still has to be done by a person.
 * **Every registration-form control is filled through its accessible name** (label), so an unlabelled control fails the run.
 * **Session timeout** with Playwright's fake clock: the warning appears, takes focus, extends the session on
   the server.
+* **Window title on every route, in both languages** (what NVDA+T reads): every public, citizen and staff
+  route is visited in Arabic and in English, and the title is checked three times — the moment the page
+  loads, once it has settled, and after switching the language without reloading. Arabic text must appear in
+  the Arabic title and must not appear in the English one.
 * No console errors; the strict CSP holds (the test suite itself had to avoid `eval`).
 
 `make a11y-snapshots` additionally saves the **accessibility tree** of 11 key screens to

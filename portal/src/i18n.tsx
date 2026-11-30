@@ -260,6 +260,7 @@ const baseDict = {
 
   // Consent
   consentTitle: { ar: '{org} تطلب الاطلاع على بياناتك', en: '{org} is asking for your data' },
+  consentRouteTitle: { ar: 'طلب مشاركة بيانات', en: 'Data sharing request' },
   consentPurpose: { ar: 'الغرض:', en: 'Purpose:' },
   consentWillGet: { ar: 'ما ستحصل عليه الجهة', en: 'What they will receive' },
   consentWontGet: { ar: 'ما لن تحصل عليه الجهة', en: 'What they will NOT receive' },
@@ -638,8 +639,15 @@ function initialLang(): Lang {
   return 'ar';
 }
 
+// The language the portal is showing right now, outside React: api.ts sends it with every request
+// (header x-sarab-lang), so every message the action causes — a one-time code, a news-feed message —
+// is written in the language the person was reading.
+let current: Lang = initialLang();
+export const currentLang = (): Lang => current;
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
+  current = lang;   // during render, so a request fired from this render carries the right language
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';

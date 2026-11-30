@@ -1,6 +1,7 @@
 // Accessibility building blocks shared by every page.
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useI18n } from './i18n.tsx';
+import { useLocation } from 'react-router';
+import { useI18n, type Key } from './i18n.tsx';
 
 // ---------- Live-region announcer ----------
 // Two regions exist from the first render (screen readers ignore regions inserted later).
@@ -27,16 +28,65 @@ export function AnnouncerProvider({ children }: { children: ReactNode }) {
 
 export const useAnnounce = () => useContext(AnnounceCtx);
 
+// ---------- Window title ----------
+// The window title (what NVDA+T reads) must be in the language the site is showing, at every moment:
+// on the first load, while a page is still loading its data, after a language switch and after every
+// route change. So ONE effect owns document.title:
+//   * each route has a default title below, translated like everything else;
+//   * a page that knows a better title (a name, a ministry, a result) registers it with <PageTitle>;
+//   * the effect runs again whenever the language, the route or the registered title changes.
+// A page's own title is remembered together with its path, so a title registered for the page we just
+// left can never stick to the next one.
+type Registered = { path: string; text: string } | null;
+const TitleCtx = createContext<(r: Registered) => void>(() => {});
+
+/** The title of a route before (or without) a page-provided one. ":" marks a path segment that varies. */
+const ROUTE_TITLES: [RegExp, Key][] = [
+  [/^\/$/, 'homeTitle'],
+  [/^\/login$/, 'loginTitle'],
+  [/^\/activate$/, 'actTitle'],
+  [/^\/bank$/, 'bankTitle'],
+  [/^\/bank\/callback$/, 'bankTitle'],
+  [/^\/consent\/[^/]+$/, 'consentRouteTitle'],
+  [/^\/citizen$/, 'navCitizen'],
+  [/^\/citizen\/inbox$/, 'inboxTitle'],
+  [/^\/citizen\/life-events$/, 'lifeTitle'],
+  [/^\/citizen\/delegations$/, 'delegTitle'],
+  [/^\/citizen\/sign$/, 'signTitle'],
+  [/^\/citizen\/acting\/[^/]+$/, 'delegTitle'],
+  [/^\/counter$/, 'counterTitle'],
+  [/^\/registry$/, 'regTitle'],
+  [/^\/births\/report$/, 'br_title'],
+  [/^\/manage(\/[^/]+){0,2}$/, 'mg_title'],
+  [/^\/admin(\/[^/]+)?$/, 'adminTitle'],
+];
+const routeTitle = (path: string): Key | null => ROUTE_TITLES.find(([re]) => re.test(path))?.[1] ?? null;
+
+/** Owns document.title. Mount it inside the router, above the routes. */
+export function TitleProvider({ children }: { children: ReactNode }) {
+  const { t, lang } = useI18n();
+  const { pathname } = useLocation();
+  const [page, setPage] = useState<Registered>(null);
+  useEffect(() => {
+    const own = page && page.path === pathname ? page.text : null;
+    const fallback = routeTitle(pathname);
+    const head = own ?? (fallback ? t(fallback) : null);
+    document.title = head ? `${head} — ${t('country')}` : `${t('country')} — ${t('portalName')}`;
+  }, [page, pathname, lang, t]);
+  return <TitleCtx.Provider value={setPage}>{children}</TitleCtx.Provider>;
+}
+
 // ---------- Page title + focus management on navigation ----------
 let firstPage = true;
 
-/** Renders the page <h1>, sets document.title, and moves focus to it after client-side navigation. */
+/** Renders the page <h1>, registers the window title, and moves focus to it after client-side navigation. */
 export function PageTitle({ children, text }: { children?: ReactNode; text: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
-  const { t } = useI18n();
+  const register = useContext(TitleCtx);
+  const { pathname } = useLocation();
   useEffect(() => {
-    document.title = `${text} — ${t('country')}`;
-  }, [text, t]);
+    register({ path: pathname, text });
+  }, [text, pathname, register]);
   useEffect(() => {
     if (firstPage) { firstPage = false; return; }
     ref.current?.focus();
