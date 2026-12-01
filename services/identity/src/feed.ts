@@ -42,6 +42,15 @@ const TEST_TAG = /qa[0-9a-f]{6}/;
 const date = (d: unknown) => String(d ?? '').slice(0, 10);
 const bi = (ar: string, en: string): Bilingual => ({ ar, en });
 const sex = (g: string) => (g === 'F' ? bi('أنثى', 'a girl') : bi('ذكر', 'a boy'));
+/** The vehicle as an event carries it: the make and model names (both languages), year and plate. */
+const vehicleOf = (d: any): Bilingual => {
+  const mk = biOf(d.make);
+  const mo = biOf(d.model);
+  const year = d.year ? ` ${d.year}` : '';
+  return bi(`${mk.ar} ${mo.ar}${year} — اللوحة ${d.plate ?? ''}`.trim(), `${mk.en} ${mo.en}${year} — plate ${d.plate ?? ''}`.trim());
+};
+/** A price in Sarabi dinars. */
+const price = (n: unknown): Bilingual => bi(`السعر: ${n} دينار سرابي`, `Price: ${n} Sarabi dinars`);
 /** A bilingual value that came with the event (a city, a hospital, a job title), or an empty string. */
 const biOf = (v: unknown): Bilingual => {
   const x = v as { ar?: unknown; en?: unknown } | null | undefined;
@@ -207,18 +216,57 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
       };
     }
     case 'property.vehicle.registered':
-      return {
-        title: bi('تسجيل مركبة', 'Vehicle registered'), people: e.subjects,
-        lines: [bi(`${d.make} ${d.model} ${d.year} — اللوحة ${d.plate}`, `${d.make} ${d.model} ${d.year} — plate ${d.plate}`)], by: emp,
-      };
+      return { title: bi('تسجيل مركبة', 'Vehicle registered'), people: e.subjects, lines: [vehicleOf(d)], by: emp };
     case 'property.vehicle.transferred':
       return {
         title: bi('نقل ملكية مركبة', 'Vehicle ownership transferred'), people: [d.from_id, d.to_id].filter(Boolean),
-        lines: [
-          bi(`${d.make} ${d.model} — اللوحة ${d.plate}`, `${d.make} ${d.model} — plate ${d.plate}`),
-          bi(`من ${d.from_id} إلى ${d.to_id}`, `from ${d.from_id} to ${d.to_id}`),
-        ],
+        lines: [vehicleOf(d), bi(`من ${d.from_id} إلى ${d.to_id}`, `from ${d.from_id} to ${d.to_id}`)],
         by: emp,
+      };
+    // ---- Selling a vehicle between two citizens ----
+    case 'property.vehicle.sale.offered': {
+      const by = String(d.started_by ?? 'self');
+      return {
+        title: bi('عرض بيع مركبة', 'Vehicle offered for sale'), people: [d.seller_id, d.buyer_id].filter(Boolean),
+        lines: [
+          vehicleOf(d), price(d.price),
+          bi(`البائع: ${d.seller_id}، المشتري: ${d.buyer_id}`, `Seller: ${d.seller_id}, buyer: ${d.buyer_id}`),
+          bi(`بانتظار قبول المشتري حتى ${date(d.expires_at)}`, `Waiting for the buyer to accept, until ${date(d.expires_at)}`),
+        ],
+        by: by === 'self' ? citizen(d.seller_id)
+          : by.startsWith('delegate:') ? bi(`المفوَّض ${by.slice(9)} نيابةً عن البائع`, `${by.slice(9)}, the delegate acting for the seller`)
+            : bi(`الموظف ${by.slice(9)} (في مركز خدمة، بحضور البائع)`, `employee ${by.slice(9)} (at a service centre, with the seller present)`),
+      };
+    }
+    case 'property.vehicle.sold': {
+      const by = String(d.accepted_by ?? 'self');
+      return {
+        title: bi('بيع مركبة ونقل ملكيتها', 'Vehicle sold and ownership transferred'), people: [d.seller_id, d.buyer_id].filter(Boolean),
+        lines: [
+          vehicleOf(d), price(d.price),
+          bi(`من ${d.seller_id} إلى ${d.buyer_id}`, `from ${d.seller_id} to ${d.buyer_id}`),
+          bi('وقّع الطرفان العقد بمفتاحيهما، وتحققت الهيئة من التوقيعين', 'Both parties signed the contract with their own keys and the Authority verified both signatures'),
+        ],
+        by: by === 'self' ? citizen(d.buyer_id)
+          : by.startsWith('delegate:') ? bi(`المفوَّض ${by.slice(9)} نيابةً عن المشتري`, `${by.slice(9)}, the delegate acting for the buyer`)
+            : bi(`الموظف ${by.slice(9)} (في مركز خدمة، بحضور المشتري)`, `employee ${by.slice(9)} (at a service centre, with the buyer present)`),
+      };
+    }
+    case 'property.vehicle.sale.declined':
+      return {
+        title: bi('رفض المشتري عرض بيع مركبة', 'Buyer declined a vehicle offer'), people: [d.seller_id, d.buyer_id].filter(Boolean),
+        lines: [vehicleOf(d), price(d.price)], by: citizen(d.buyer_id),
+      };
+    case 'property.vehicle.sale.cancelled':
+      return {
+        title: bi('إلغاء عرض بيع مركبة', 'Vehicle offer cancelled'), people: [d.seller_id, d.buyer_id].filter(Boolean),
+        lines: [vehicleOf(d), price(d.price)], by: citizen(d.seller_id),
+      };
+    case 'property.vehicle.sale.expired':
+      return {
+        title: bi('انتهت مهلة عرض بيع مركبة', 'A vehicle offer expired'), people: [d.seller_id, d.buyer_id].filter(Boolean),
+        lines: [vehicleOf(d), bi(`لم يرد المشتري خلال ${d.hours} ساعة، والمركبة متاحة للبيع من جديد`, `The buyer did not answer within ${d.hours} hours; the vehicle can be offered again`)],
+        by: bi('هيئة العقارات والمركبات (تلقائيًا)', 'Property & Vehicles Authority (automatically)'),
       };
     case 'property.vehicle.renewed': {
       const by = d.via === 'records' ? emp
@@ -226,17 +274,14 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
           : d.on_behalf_of === 'self' ? citizen(d.renewed_by) : bi(`المفوَّض ${d.renewed_by} نيابةً عن المالك`, `${d.renewed_by}, the delegate acting for the owner`);
       return {
         title: bi('تجديد رخصة سير', 'Vehicle registration renewed'), people: e.subjects,
-        lines: [
-          bi(`${d.make} ${d.model} — اللوحة ${d.plate}`, `${d.make} ${d.model} — plate ${d.plate}`),
-          bi(`سارية حتى ${date(d.new_expiry)}`, `Valid until ${date(d.new_expiry)}`),
-        ],
+        lines: [vehicleOf(d), bi(`سارية حتى ${date(d.new_expiry)}`, `Valid until ${date(d.new_expiry)}`)],
         by,
       };
     }
     case 'property.record.changed': {
       const deed = d.deed_no ?? '';
       const what: Record<string, Bilingual> = {
-        'vehicle.deregistered': bi(`إلغاء تسجيل مركبة (${d.plate ?? ''})`, `Vehicle deregistered (${d.plate ?? ''})`),
+        'vehicle.deregistered': bi(`إلغاء تسجيل مركبة: ${vehicleOf(d).ar}`, `Vehicle deregistered: ${vehicleOf(d).en}`),
         'property.added': bi(`تسجيل صك عقار ${deed}`, `Property deed ${deed} registered`),
         'property.updated': bi(`تصحيح صك عقار ${deed}`, `Property deed ${deed} corrected`),
         'property.removed': bi(`حذف صك عقار ${deed}`, `Property deed ${deed} removed`),

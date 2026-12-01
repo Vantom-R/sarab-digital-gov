@@ -255,3 +255,9 @@ h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: 3px solid var(--prim
 .pager { margin-block: .75rem; }
 .pager-status { margin-block: 0 .5rem; font-weight: 700; }
 .btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+
+/* ---------- Vehicle sales: the contract both parties sign ---------- */
+/* Plain text, wrapped (no horizontal scrolling at 320 px), with the document's own line breaks kept. */
+.contract { white-space: pre-wrap; word-break: break-word; background: #f6f7f9; border: 1px solid var(--border, #c9ced6);
+  border-radius: var(--radius); padding: .75rem 1rem; font-size: .85rem; margin-block: .5rem; max-inline-size: 60ch; }
+@media (forced-colors: active) { .contract { border-color: CanvasText; } }

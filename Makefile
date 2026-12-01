@@ -92,7 +92,8 @@ e2e: demo-refresh
 	  -e BASE=http://127.0.0.1:$${GATEWAY_PORT:-18090} \
 	  -e DEMO_PASSWORD="$$DEMO_PASSWORD" -e TEST_STAFF_PASSWORD="$$TEST_STAFF_PASSWORD" -e DEMO_MODE="$$DEMO_MODE" -e TEST_TICKET="$(TEST_TICKET)" -e CLERK_PASSWORD="$$CLERK_PASSWORD" \
 	  -e TEST_RUN=$(TEST_RUN) node:24-alpine node /scripts/e2e.mjs || rc=$$?; \
-	  $(DC) exec -T identity node services/identity/src/counter-expiry-check.ts || rc=1; $(CLEANUP_AFTER); exit $$rc
+	  $(DC) exec -T identity node services/identity/src/counter-expiry-check.ts || rc=1; \
+	  $(DC) exec -T property node services/property/src/sale-expiry-check.ts || rc=1; $(CLEANUP_AFTER); exit $$rc
 
 # Re-arms the delegation demo after someone renewed Saleh's car (demo state only; nothing is deleted).
 demo-refresh:
@@ -171,9 +172,14 @@ redteam:
 	  -e DEMO_PASSWORD="$$DEMO_PASSWORD" -e TEST_STAFF_PASSWORD="$$TEST_STAFF_PASSWORD" -e DEMO_MODE="$$DEMO_MODE" -e CLERK_PASSWORD="$$CLERK_PASSWORD" -e TEST_TICKET="$(TEST_TICKET)" \
 	  node:24-alpine node /scripts/redteam/attack.mjs; rc=$$?; ./scripts/test-cleanup.sh run qa000000 >/dev/null 2>&1; exit $$rc
 
+# A test ticket is minted first and expired afterwards, exactly as for the other suites: while one is
+# valid the news feed only stores its messages, so the vehicle-sale attempts inside the containers (an
+# offer that is cancelled again) never reach the operator's Telegram.
 redteam-inside:
-	@./scripts/redteam/inside.sh
-	@$(DOCKER) run --rm --network none -u 0 -v $(CURDIR)/backups:/backups:ro -v "$(BACKUP_KEY)":/key:ro -v $(CURDIR)/scripts/redteam:/app/redteam:ro $(PROJECT)/ops:latest node redteam/tamper-copy.ts
+	@$(DC) exec -T identity node services/identity/src/test-ticket.ts 60 >/dev/null
+	@./scripts/redteam/inside.sh; rc=$$?; \
+	  $(DOCKER) run --rm --network none -u 0 -v $(CURDIR)/backups:/backups:ro -v "$(BACKUP_KEY)":/key:ro -v $(CURDIR)/scripts/redteam:/app/redteam:ro $(PROJECT)/ops:latest node redteam/tamper-copy.ts || rc=$$?; \
+	  ./scripts/test-cleanup.sh run qa000000 >/dev/null 2>&1 || true; exit $$rc
 
 # Sends a plain-text report file to the operator's Telegram (heading "تقرير أمني"): make send-report F=reports/x.txt C="caption"
 send-report:

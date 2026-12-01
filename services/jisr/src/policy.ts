@@ -28,8 +28,8 @@ export interface RuleSeed {
 export const RULES: RuleSeed[] = [
   {
     client: 'mithaq', target: 'civil-registry', method: 'GET', path_pattern: '/x/persons/:id',
-    purposes: ['authentication', 'citizen-self-service', 'credential-issuance', 'delegation-check', 'birth-notification', 'assisted-service'],
-    description: 'Mithaq reads the civil record to sign citizens in, show them their data, issue credentials, check a proposed delegate is an adult, and check the parents a hospital names in a birth report',
+    purposes: ['authentication', 'citizen-self-service', 'credential-issuance', 'delegation-check', 'birth-notification', 'assisted-service', 'adulthood-check'],
+    description: 'Mithaq reads the civil record to sign citizens in, show them their data, issue credentials, check a proposed delegate is an adult, check the parents a hospital names in a birth report, and derive an "over 18" proof when another member asks for one',
   },
   {
     client: 'idhn', target: 'mithaq', method: 'POST', path_pattern: '/x/presentations',
@@ -129,6 +129,42 @@ export const RULES: RuleSeed[] = [
     client: 'property', target: 'civil-registry', method: 'GET', path_pattern: '/x/persons/:id',
     purposes: ['ownership-transfer'],
     description: 'Before a vehicle changes hands, the Property Authority checks that the new owner exists, is alive and is an adult',
+  },
+  // ---- Selling a vehicle between two citizens ----
+  {
+    client: 'mithaq', target: 'property', method: 'GET', path_pattern: '/x/persons/:id/vehicle-sales',
+    purposes: ['citizen-self-service', 'delegated-service', 'assisted-service'],
+    description: 'A citizen (or their delegate, or a service-centre employee serving them) sees the vehicle sales they are part of, as seller and as buyer',
+  },
+  {
+    client: 'mithaq', target: 'property', method: 'POST', path_pattern: '/x/vehicles/:plate/sales/quote',
+    purposes: ['citizen-self-service', 'delegated-service', 'assisted-service'],
+    description: 'Prepare a vehicle sale: the Authority checks seller, buyer and vehicle and writes the contract to be signed (nothing is stored yet)',
+  },
+  {
+    client: 'mithaq', target: 'property', method: 'POST', path_pattern: '/x/vehicles/:plate/sales',
+    purposes: ['citizen-self-service', 'delegated-service', 'assisted-service'],
+    description: 'Create the offer with the seller’s signature on the contract (a delegate needs the "vehicles.sell" scope in their mandate)',
+  },
+  {
+    client: 'mithaq', target: 'property', method: 'POST', path_pattern: '/x/vehicle-sales/:id/**',
+    purposes: ['citizen-self-service', 'delegated-service', 'assisted-service'],
+    description: 'The buyer accepts (signing the same contract) or declines, or the seller cancels while the buyer has not answered',
+  },
+  {
+    client: 'property', target: 'mithaq', method: 'GET', path_pattern: '/x/persons/:id/adulthood',
+    purposes: ['adulthood-check'],
+    description: 'Before a sale, the Property Authority asks Mithaq for an "over 18" proof about the buyer — a signed yes/no, never a birth date',
+  },
+  {
+    client: 'property', target: 'mithaq', method: 'GET', path_pattern: '/x/citizens/:id/signing-keys',
+    purposes: ['signature-check'],
+    description: 'The Property Authority fetches a citizen’s public signing keys to verify their signature on a sale contract itself',
+  },
+  {
+    client: 'property', target: 'civil-registry', method: 'GET', path_pattern: '/x/persons/:id/name',
+    purposes: ['ownership-transfer'],
+    description: 'In a vehicle sale each party is shown the other party’s NAME only, read at the source',
   },
 ];
 

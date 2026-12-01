@@ -52,6 +52,7 @@ const ROUTE_TITLES: [RegExp, Key][] = [
   [/^\/citizen\/inbox$/, 'inboxTitle'],
   [/^\/citizen\/life-events$/, 'lifeTitle'],
   [/^\/citizen\/delegations$/, 'delegTitle'],
+  [/^\/citizen\/vehicle-sales$/, 'vsTitle'],
   [/^\/citizen\/sign$/, 'signTitle'],
   [/^\/citizen\/acting\/[^/]+$/, 'delegTitle'],
   [/^\/counter$/, 'counterTitle'],

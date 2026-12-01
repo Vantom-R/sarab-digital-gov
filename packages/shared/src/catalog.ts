@@ -90,6 +90,8 @@ export const PURPOSES: Record<string, Bilingual> = {
   'life-event': { ar: 'إخطار الجهات الحكومية بحدث في حياتك', en: 'Notifying government services about a life event' },
   'record-maintenance': { ar: 'موظف في الجهة المختصة يطّلع على سجلك أو يحدّثه', en: 'A ministry employee viewing or updating your record' },
   'ownership-transfer': { ar: 'التحقق من المالك الجديد قبل نقل ملكية مركبة', en: 'Checking the new owner before a vehicle changes hands' },
+  'adulthood-check': { ar: 'التحقق من أنك بالغ (نعم/لا) دون كشف تاريخ ميلادك', en: 'Checking you are an adult (yes/no), without your birth date' },
+  'signature-check': { ar: 'التحقق من توقيعك على عقد', en: 'Verifying your signature on a contract' },
   'care-assignment': { ar: 'تحديث مركزك الصحي بعد تغيّر عنوانك', en: 'Updating your health centre after your address changed' },
 };
 
@@ -102,6 +104,15 @@ export const DELEGATION_SCOPES: Record<string, { label: Bilingual; description: 
   'vehicles.renew': {
     label: { ar: 'تجديد رخص سير المركبات', en: 'Renew vehicle registrations' },
     description: { ar: 'يجدد المفوَّض رخص سير مركباتك نيابةً عنك (يشمل عرض المركبات).', en: 'The delegate can renew your vehicle registrations for you (includes seeing your vehicles).' },
+  },
+  // Selling is deliberately its OWN permission: a mandate to renew a registration never allows a sale.
+  'vehicles.sell': {
+    label: { ar: 'بيع المركبات', en: 'Sell vehicles' },
+    description: { ar: 'يعرض المفوَّض مركبةً للبيع ويوقّع العقد نيابةً عنك. لا يشمله تفويض التجديد.', en: 'The delegate can offer a vehicle for sale and sign the contract for you. A renewal mandate does not include this.' },
+  },
+  'vehicles.buy': {
+    label: { ar: 'شراء المركبات', en: 'Buy vehicles' },
+    description: { ar: 'يقبل المفوَّض عرض بيع مركبة موجَّهًا إليك ويوقّع العقد نيابةً عنك.', en: 'The delegate can accept a vehicle offer made to you and sign the contract for you.' },
   },
 };
 

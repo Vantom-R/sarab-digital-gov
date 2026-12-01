@@ -19,6 +19,7 @@ export function CitizenLayout() {
           <li><NavLink to="/citizen/inbox">{unread ? t('navInboxUnread', { n: unread }) : t('navInbox')}</NavLink></li>
           <li><NavLink to="/citizen/life-events">{t('navLifeEvents')}</NavLink></li>
           <li><NavLink to="/citizen/delegations">{t('navDelegations')}</NavLink></li>
+          <li><NavLink to="/citizen/vehicle-sales">{t('navVehicleSales')}</NavLink></li>
           <li><NavLink to="/citizen/sign">{t('navSign')}</NavLink></li>
         </ul>
       </nav>

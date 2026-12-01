@@ -7,7 +7,7 @@ import {
   generateRegistrationOptions, verifyRegistrationResponse,
   generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { CompactSign, compactVerify, decodeProtectedHeader, importJWK, type CryptoKey } from 'jose';
+import { CompactSign, SignJWT, compactVerify, decodeProtectedHeader, importJWK, type CryptoKey } from 'jose';
 import { createService, start, httpError, S } from '#shared/http.ts';
 import { createDb, migrate, tx } from '#shared/db.ts';
 import { hashPassword, verifyPassword, loadOwnKey, randomId, sha256hex } from '#shared/crypto.ts';
@@ -16,7 +16,7 @@ import { requestLang } from '#shared/lang.ts';
 import { issueSession, requireSession, readSession, setSessionCookie, SESSION_COOKIE, SESSION_MAX_SECONDS, type Role } from '#shared/session.ts';
 import { issueSdJwt, presentSdJwt } from '#shared/sdjwt.ts';
 import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
-import { population, isValidNationalId, PERSONAS } from '#shared/seed.ts';
+import { ageOn, population, isValidNationalId, PERSONAS } from '#shared/seed.ts';
 import { readCivilRecord, fullName, claimsFromRecord, citizenKey, publicKeyByKid } from './citizen.ts';
 import { deliverCode, hasTestTicket } from './codes.ts';
 import { clearFailures, recordFailure, startThrottleCleanup, throttleTurn } from './throttle.ts';
@@ -31,6 +31,7 @@ import { registerRegistration } from './registration.ts';
 import { registerRecords } from './records.ts';
 import { registerBirths } from './births.ts';
 import { registerFeed, startFeedPump } from './feed.ts';
+import { registerVehicleSales } from './vehicle-sales.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
@@ -485,6 +486,48 @@ app.post('/x/presentations', {
   return { presentations, format: 'dc+sd-jwt' };
 });
 
+// ---------- Proofs and keys other members need, and nothing more ----------
+
+// A derived proof instead of data: "this person is over 18 — yes/no", signed for the member that asked.
+// The Property & Vehicles Authority uses it to check a buyer before a vehicle sale; it never sees, asks
+// for or stores a birth date. Same idea as the age_over_18 claim a bank gets through consent.
+app.get('/x/persons/:id/adulthood', {
+  schema: {
+    tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }],
+    summary: 'A signed "over 18: yes/no" proof about a person (no birth date is revealed)',
+    params: { type: 'object', required: ['id'], properties: { id: { type: 'string', pattern: '^1\\d{9}$' } } },
+    response: { 200: { type: 'object', properties: { national_id: { type: 'string' }, proof: { type: 'string', description: 'JWT (typ sarab-proof+jwt) signed by Mithaq: { sub, age_over_18, alive }' } } }, 403: S.error, 404: S.error },
+  },
+}, async (req) => {
+  const ctx = requireJisr(req);
+  const { id } = req.params as { id: string };
+  if (ctx.purpose !== 'adulthood-check' || ctx.subject !== id) throw httpError(403, 'forbidden', 'This route only answers an adulthood check about the declared person');
+  const record = await readCivilRecord(id, 'adulthood-check');
+  const proof = await new SignJWT({ age_over_18: ageOn(record.birth_date) >= 18, alive: record.status === 'alive' })
+    .setProtectedHeader({ alg: 'EdDSA', kid: own.kid, typ: 'sarab-proof+jwt' })
+    .setIssuer('mithaq').setSubject(id).setAudience(ctx.client).setIssuedAt().setExpirationTime('120s')
+    .sign(own.key);
+  return { national_id: id, proof };
+});
+
+// The public keys a citizen's signatures can be checked against — current and retired, so an older
+// signature stays verifiable. Mithaq holds the keys; whoever needs to verify a signature does it itself.
+app.get('/x/citizens/:id/signing-keys', {
+  schema: {
+    tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }],
+    summary: 'A citizen’s public signing keys (to verify their signature on a contract)',
+    params: { type: 'object', required: ['id'], properties: { id: { type: 'string', pattern: '^1\\d{9}$' } } },
+  },
+}, async (req) => {
+  const ctx = requireJisr(req);
+  const { id } = req.params as { id: string };
+  if (ctx.purpose !== 'signature-check' || ctx.subject !== id) throw httpError(403, 'forbidden', 'This route only answers a signature check about the declared person');
+  const cur = (await db.query('SELECT public_jwk, device_bound FROM citizen_keys WHERE subject = $1', [id])).rows[0];
+  const { rows: old } = await db.query('SELECT public_jwk, device_bound FROM citizen_key_history WHERE subject = $1 ORDER BY retired_at DESC', [id]);
+  const keys = [...(cur ? [cur] : []), ...old].map((k) => ({ kid: k.public_jwk.kid, public_jwk: k.public_jwk, device_bound: k.device_bound }));
+  return { national_id: id, keys };
+});
+
 // ---------- Citizen self-service views of each ministry (each one an audited Jisr exchange) ----------
 
 const selfService = (target: string, suffix: string, summary: string) =>
@@ -532,6 +575,7 @@ registerRegistration(app, db, startSession);
 registerRecords(app, db);
 registerBirths(app, db);
 registerFeed(app, db);
+registerVehicleSales(app, db);
 startOutboxPump(db);
 startFeedPump(db, app.log);
 startCounterExpiry(db, app.log);

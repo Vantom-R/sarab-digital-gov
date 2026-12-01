@@ -196,13 +196,16 @@ export function registerBirths(app: FastifyInstance, db: Db, nextNationalId: Nex
     });
   });
 
-  // ---- Only the name, for Mithaq's news feed ----
+  // ---- Only the name: for Mithaq's news feed, and for the other party of a vehicle sale ----
   app.get('/x/persons/:id/name', {
-    schema: { tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }], summary: 'Only the name of a person (for the operator’s news feed)', params: { type: 'object', required: ['id'], properties: { id: ID_SCHEMA } } },
+    schema: { tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }], summary: 'Only the name of a person (the operator’s news feed; the other party of a vehicle sale)', params: { type: 'object', required: ['id'], properties: { id: ID_SCHEMA } } },
   }, async (req) => {
     const ctx = requireJisr(req);
     const { id } = req.params as { id: string };
-    if (ctx.client !== 'mithaq' || ctx.purpose !== 'news-feed' || ctx.subject !== id) throw httpError(403, 'forbidden', 'Names only for the news feed');
+    const forFeed = ctx.client === 'mithaq' && ctx.purpose === 'news-feed';
+    // In a vehicle sale the seller is shown the buyer's name (and the buyer the seller's) — nothing else.
+    const forSale = ctx.client === 'property' && ctx.purpose === 'ownership-transfer';
+    if ((!forFeed && !forSale) || ctx.subject !== id) throw httpError(403, 'forbidden', 'Names only for the news feed or the other party of a vehicle sale');
     const p = await person(db, id);
     if (!p) throw httpError(404, 'not_found', 'No such person');
     return { national_id: id, name: fullName(p) };

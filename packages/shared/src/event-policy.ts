@@ -41,6 +41,12 @@ export const EVENT_TYPES: Record<string, EventType> = {
   'labor.employment.changed': { publisher: 'labor', label: { ar: 'تغيّر العمل أو مصدر الدخل', en: 'Employment or income source changed' } },
   'property.vehicle.registered': { publisher: 'property', label: { ar: 'سُجّلت مركبة', en: 'A vehicle was registered' } },
   'property.vehicle.transferred': { publisher: 'property', label: { ar: 'نُقلت ملكية مركبة', en: 'A vehicle changed owner' } },
+  // Selling a vehicle between two citizens (offer → accept/decline/cancel/expiry → ownership moves).
+  'property.vehicle.sale.offered': { publisher: 'property', label: { ar: 'عُرضت مركبة للبيع على مشترٍ', en: 'A vehicle was offered for sale to a buyer' } },
+  'property.vehicle.sold': { publisher: 'property', label: { ar: 'بِيعت مركبة ونُقلت ملكيتها', en: 'A vehicle was sold and changed owner' } },
+  'property.vehicle.sale.declined': { publisher: 'property', label: { ar: 'رفض المشتري عرض بيع مركبة', en: 'A buyer declined a vehicle offer' } },
+  'property.vehicle.sale.cancelled': { publisher: 'property', label: { ar: 'ألغى البائع عرض بيع مركبة', en: 'A seller cancelled a vehicle offer' } },
+  'property.vehicle.sale.expired': { publisher: 'property', label: { ar: 'انتهت مهلة عرض بيع مركبة', en: 'A vehicle offer expired' } },
   'property.record.changed': { publisher: 'property', label: { ar: 'تغيّر سجل المركبات أو العقارات', en: 'Vehicle or property records changed' } },
   'health.record.updated': { publisher: 'health', label: { ar: 'حُدّث الملف الصحي', en: 'A health record was updated' } },
   // Naming a newborn: the hospital reports the birth, the parents choose and confirm the name, then the

@@ -49,6 +49,12 @@ if (la.status !== 200) { console.error('attacker login failed', la); process.exi
 const V = new Client();                      // victim (Saleh)
 await V.login(saleh, DEMO);
 const anon = new Client();
+// Two more real citizens, signed in NOW: the brute-force sections below leave a per-account brake on the
+// accounts they attack, and that brake would stop these two from signing in later (the brake working as
+// designed). They are used by the vehicle-sale attacks in section 8.
+const aminah = '1100000023';
+const BUYER = new Client(); const buyerIn = (await BUYER.login(omar, DEMO)).status;
+const THIRD = new Client(); const thirdIn = (await THIRD.login(aminah, DEMO)).status;
 
 console.log('\n1. Authentication');
 {
@@ -331,7 +337,70 @@ console.log('\n7. App tokens and passkeys');
   R('passkey', 'passkey assertion from a phishing origin', pv2.status >= 400, pv2.data?.error, 'critical');
 }
 
-console.log('\n8. Information disclosure');
+console.log('\n8. Selling a vehicle between two citizens');
+{
+  // Setup (not an attack): Layla really offers her own car to Omar. Every attack below must leave that
+  // offer — and the vehicle's owner — exactly as they were; the offer is cancelled at the end.
+  const enc = encodeURIComponent;
+  const O = BUYER;        // Omar, the buyer
+  const Y = THIRD;        // another citizen, part of neither side
+  // Signing a contract needs a sign-in within the last 15 minutes, so the buyer signs in again here
+  // (if the brake or the one-code-per-minute limit refuses, the session from the start of the run stays).
+  const fresh = await O.login(omar, DEMO);
+  R('sale', 'attack setup: the attacker, the buyer and a third citizen are all signed in', buyerIn === 200 && thirdIn === 200 && (await O.req('/api/identity/whoami')).data?.session?.sub === omar,
+    { buyer: buyerIn, third: thirdIn, refreshed: fresh.status }, 'low');
+  const mine = (await A.req('/api/identity/me/assets')).data?.vehicles ?? [];
+  const myPlate = mine.find((v) => v.status !== 'expired')?.plate ?? mine[0]?.plate;
+  const sPlate = (await V.req('/api/identity/me/assets')).data?.vehicles?.[0]?.plate;
+  const sale = (who, plate, body) => who.req(`/api/identity/me/vehicles/${enc(plate)}/sale`, { body });
+
+  const notMine = await sale(A, sPlate ?? 'x', { buyer_id: omar, price: 1000 });
+  R('sale', 'sell a vehicle registered to another citizen', notMine.status === 404, notMine.data, 'critical');
+  const minor = await sale(A, myPlate ?? 'x', { buyer_id: yousef, price: 1000 });   // Yousef is 16
+  R('sale', 'sell to a 16-year-old (the Authority asks Mithaq for an "over 18" proof)', minor.data?.error === 'buyer_under_18', minor.data?.error, 'high');
+  const self = await sale(A, myPlate ?? 'x', { buyer_id: layla, price: 1000 });
+  R('sale', 'sell a vehicle to oneself', self.status >= 400, self.data?.error, 'medium');
+
+  const offer = await sale(A, myPlate ?? 'x', { buyer_id: omar, price: 250_000 });
+  const id = offer.data?.id;
+  if (!id) R('sale', 'attack setup: an offer could be created to attack', false, offer.data, 'low');
+  const act = (who, what, body = {}) => who.req(`/api/identity/me/vehicle-sales/${enc(id ?? 'x')}/${what}`, { body });
+  const owner = async () => ((await O.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === myPlate);
+
+  const stranger = await act(Y, 'accept');
+  R('sale', 'accept an offer addressed to another citizen', stranger.status === 404 && !(await owner()), stranger.data?.error, 'critical');
+  const sellerAccepts = await act(A, 'accept');
+  R('sale', 'the seller accepts their own offer (and pays themselves nothing)', sellerAccepts.status >= 400, sellerAccepts.data?.error, 'high');
+  R('sale', 'decline an offer that is not yours', (await act(Y, 'decline')).status === 404, '', 'high');
+  R('sale', 'cancel someone else’s sale', (await act(Y, 'cancel')).status === 404, '', 'high');
+  const second = await sale(A, myPlate ?? 'x', { buyer_id: saleh, price: 260_000 });
+  R('sale', 'promise the same vehicle to a second buyer', second.data?.error === 'sale_in_progress', second.data?.error, 'critical');
+  const [p1, p2] = await Promise.all([sale(A, myPlate ?? 'x', { buyer_id: saleh, price: 1 }), sale(A, myPlate ?? 'x', { buyer_id: aminah, price: 2 })]);
+  R('sale', 'two buyers at the same moment (parallel offers of one vehicle)', ![p1, p2].some((r) => r.status === 201), [p1.status, p2.status], 'critical');
+  // The citizen never hands in a signature or a price: Mithaq signs the contract it fetched from the
+  // Authority, and the price is the Authority's. Extra fields in the body are stripped before the route
+  // sees them (Fastify), so the acceptance may well succeed — with the real contract and the real price.
+  const own = await O.req(`/api/identity/me/vehicle-sales/${enc(id ?? 'x')}/accept`, { body: { signature: 'eyJhbGciOiJub25lIn0.e30.', price: 1, buyer_id: yousef } });
+  R('sale', 'supply your own "signature", price or buyer with the acceptance',
+    own.status !== 200 || (own.data?.price === 250_000 && own.data?.buyer_id === omar && own.data?.buyer_signed_by === omar && own.data?.status === 'completed'),
+    { status: own.status, price: own.data?.price, signed_by: own.data?.buyer_signed_by }, 'high');
+  const forgedPath = await O.req(`/api/identity/me/vehicle-sales/${enc('../../me/vehicle-sales/' + (id ?? 'x'))}/accept`, { body: {} });
+  R('sale', 'path tricks in the sale id', forgedPath.status >= 400, forgedPath.status, 'medium');
+
+  // The buyer accepts for real (unless the attempt above already did), then it is replayed twice at once.
+  const accepted = own.status === 200 ? own : await act(O, 'accept');
+  const replay = await Promise.all([act(O, 'accept'), act(O, 'accept')]);
+  R('sale', 'replay an acceptance (twice, in parallel)', accepted.status === 200 && replay.every((r) => r.status >= 400), replay.map((r) => r.data?.error), 'critical');
+  R('sale', 'decline a sale that is already completed', (await act(O, 'decline')).status >= 400, '', 'medium');
+  R('sale', 'cancel a sale that is already completed', (await act(A, 'cancel')).status >= 400, '', 'medium');
+
+  // Put the demo data back: Omar sells the car to Layla again, and she accepts.
+  const back = await sale(O, myPlate ?? 'x', { buyer_id: layla, price: 250_000 });
+  const backOk = back.status === 201 && (await A.req(`/api/identity/me/vehicle-sales/${enc(back.data.id)}/accept`, { body: {} })).status === 200;
+  R('sale', 'clean-up: the car is back with its original owner', backOk && ((await A.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === myPlate), backOk, 'low');
+}
+
+console.log('\n9. Information disclosure');
 {
   const e = await A.req('/api/identity/me/delegations', { body: { delegate_id: 123 } });
   R('info', 'error responses leak stack traces / SQL', !/at .*\.ts:\d+|SELECT |pg_|node_modules/.test(JSON.stringify(e.data)), e.data, 'medium');

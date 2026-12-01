@@ -25,9 +25,10 @@ import type { CivilRecord } from './citizen.ts';
 import { createDelegation } from './delegations.ts';
 import { requireStaff, type Staff } from './staff.ts';
 import { deliverCode } from './codes.ts';
+import { acceptSale, cancelSale, declineSale, listSales, offerSale, saleBody, type SaleActor } from './vehicle-sales.ts';
 
 const SESSION_MINUTES = 20;
-const ASSISTED_SCOPES = ['record.view', 'assets.view', 'vehicles.renew', 'delegation.record'];
+const ASSISTED_SCOPES = ['record.view', 'assets.view', 'vehicles.renew', 'vehicles.sell', 'vehicles.buy', 'delegation.record'];
 
 type Employee = Staff;
 
@@ -223,6 +224,62 @@ export function registerCounter(app: FastifyInstance, db: Db): void {
     await logAction(db, emp, cs.id, cs.citizen, 'delegation.recorded', { delegation_id: d.id, delegate: d.delegate, scopes: b.scopes }, requestLang(req));
     return d;
   });
+
+  // ---- Selling or buying a vehicle for the citizen at the counter ----
+  // The citizen is present and confirmed with their own code; their key signs the contract (or, when
+  // their key is on a device they did not bring, Mithaq attests that they confirmed in person).
+  // Everything is logged with the employee ID and told to the citizen.
+  const saleActor = async (emp: Employee, cs: any, lang: Lang, name: Bilingual): Promise<SaleActor> => ({
+    person: cs.citizen, tag: employeeTag(emp.employee_id), purpose: 'assisted-service',
+    act: await issueActToken({ grantor: cs.citizen, delegate: emp.employee_id, kind: 'employee', scopes: ASSISTED_SCOPES, delegationId: cs.id, audience: 'property' }),
+    signer: cs.citizen, signerName: name, attestIfOnDevice: true, lang,
+  });
+  /** The citizen's own name, for the signature (read inside this counter session, so it is audited). */
+  const citizenName = async (emp: Employee, cs: any, lang: Lang): Promise<Bilingual> => {
+    const rec = await assistedCall<CivilRecord>(emp, cs.citizen, cs.id, { target: 'civil-registry', method: 'GET', path: `/x/persons/${cs.citizen}` }, lang);
+    return { ar: `${rec.given_name.ar} ${rec.family_name.ar}`, en: `${rec.given_name.en} ${rec.family_name.en}` };
+  };
+
+  app.get('/api/identity/counter/sessions/:id/vehicle-sales', { schema: { tags, security: [{ session: [] }], summary: 'The citizen’s vehicle sales (at the counter)' } }, async (req) => {
+    const emp = await employee(db, req);
+    const cs = await activeSession(db, emp, (req.params as { id: string }).id);
+    const lang = requestLang(req);
+    const out = await listSales(await saleActor(emp, cs, lang, { ar: '', en: '' }));
+    await logAction(db, emp, cs.id, cs.citizen, 'vehicle_sales.viewed', {}, lang);
+    return out;
+  });
+
+  app.post('/api/identity/counter/sessions/:id/vehicles/:plate/sale', {
+    schema: { tags, security: [{ session: [] }], summary: 'Offer the citizen’s vehicle for sale (the citizen is present and signs the contract)', body: saleBody },
+  }, async (req, reply) => {
+    const emp = await employee(db, req);
+    const { id, plate } = req.params as { id: string; plate: string };
+    const cs = await activeSession(db, emp, id);
+    const lang = requestLang(req);
+    const a = await saleActor(emp, cs, lang, await citizenName(emp, cs, lang));
+    const out = await offerSale(db, a, plate, req.body as any, ['counter-code']);
+    await logAction(db, emp, cs.id, cs.citizen, 'vehicle.offered', { plate, sale_id: out.id, price: out.price, buyer: out.buyer_id }, lang);
+    reply.status(201);
+    return out;
+  });
+
+  const decide = (action: 'accept' | 'decline' | 'cancel', logged: string, summary: string) =>
+    app.post(`/api/identity/counter/sessions/:id/vehicle-sales/:sale/${action}`, {
+      // No data: the citizen is present, and Mithaq signs the contract the Authority wrote.
+      schema: { tags, security: [{ session: [] }], summary, body: { type: 'object', additionalProperties: false, properties: {} } },
+    }, async (req) => {
+      const emp = await employee(db, req);
+      const { id, sale } = req.params as { id: string; sale: string };
+      const cs = await activeSession(db, emp, id);
+      const lang = requestLang(req);
+      const a = await saleActor(emp, cs, lang, action === 'accept' ? await citizenName(emp, cs, lang) : { ar: '', en: '' });
+      const out = action === 'accept' ? await acceptSale(db, a, sale, ['counter-code']) : action === 'decline' ? await declineSale(a, sale) : await cancelSale(a, sale);
+      await logAction(db, emp, cs.id, cs.citizen, logged, { sale_id: sale, plate: out.plate }, lang);
+      return out;
+    });
+  decide('accept', 'vehicle.bought', 'The citizen accepts an offer made to them and signs (at the counter)');
+  decide('decline', 'vehicle_sale.declined', 'The citizen declines an offer made to them (at the counter)');
+  decide('cancel', 'vehicle_sale.cancelled', 'The citizen cancels a sale they started (at the counter)');
 
   app.post('/api/identity/counter/sessions/:id/end', { schema: { tags, security: [{ session: [] }], summary: 'Finish serving the citizen' } }, async (req) => {
     const emp = await employee(db, req);

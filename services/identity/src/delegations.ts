@@ -107,8 +107,8 @@ export async function revokeDelegation(db: Db, id: string, by: string, allowed: 
   });
 }
 
-/** The active delegation the signed-in delegate wants to use, checked for scope. */
-async function useDelegation(db: Db, s: Session, id: string, scope: string | string[]) {
+/** The active delegation the signed-in delegate wants to use, checked for scope (vehicle sales too). */
+export async function useDelegation(db: Db, s: Session, id: string, scope: string | string[]) {
   const d = (await db.query('SELECT * FROM delegations WHERE id = $1 AND delegate = $2', [id, s.sub])).rows[0];
   if (!d) throw httpError(404, 'not_found', 'No such delegation');
   if (statusOf(d) !== 'active') throw httpError(403, 'delegation_inactive', `This delegation is ${statusOf(d)}`);

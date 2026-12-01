@@ -92,3 +92,51 @@ nres badlang "compromised Mithaq puts its own text in the language field of a co
 nres feedbadlang "compromised Mithaq puts HTML in the language field of a news message"
 nres nokey  "anyone on the notify network without a key (/notice)"
 res notifier "compromised Mithaq puts HTML in a news message to fake the bold heading" $([ "$(st htmlescaped)" = 1 ] && echo BLOCKED || echo OPEN) "the heading is the only markup; HTML in a field is escaped"
+
+# --- a compromised Mithaq tries to fake or change a signed vehicle sale contract ---
+# Mithaq holds the citizens' cloud keys, so it CAN sign for them (that is what device-held keys exist for).
+# What it must never be able to do is change what was signed, sign as the wrong person, or make the
+# Property Authority accept a signature that does not cover the contract the Authority itself stored.
+# A real offer is created (Layla → Omar) and cancelled again at the end; the vehicle never changes owner.
+sale=$($DC exec -T identity node --input-type=module -e "
+const { citizenKey } = await import('/app/services/identity/src/citizen.ts');
+const { createDb } = await import('/app/packages/shared/src/db.ts');
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const { loadOwnKey, sha256hex } = await import('/app/packages/shared/src/crypto.ts');
+const { CompactSign } = await import('jose');
+const LAYLA = '1100000049', OMAR = '1100000031', YOUSEF = '1100000056';
+const db = createDb();
+const call = (o) => jisrCall({ purpose: 'citizen-self-service', onBehalfOf: 'self', lang: 'ar', target: 'property', ...o });
+const r = {};
+try {
+  const assets = await call({ method: 'GET', path: \`/x/persons/\${LAYLA}/assets\`, subject: LAYLA });
+  const plate = (assets.vehicles.find((v) => v.status !== 'expired') ?? assets.vehicles[0]).plate;
+  const q = await call({ method: 'POST', path: \`/x/vehicles/\${encodeURIComponent(plate)}/sales/quote\`, subject: LAYLA, body: { buyer_id: OMAR, price: 250000 } });
+  const body = (signer, role, hash, saleId) => ({ typ: 'sarab-document-signature', title: 'red-team test', doc_sha256: hash, signer, signer_name: { ar: 'اختبار', en: 'red-team test' }, signed_at: new Date().toISOString(), amr: ['pwd'], sale_id: saleId, role });
+  const withKey = (k) => (p) => new CompactSign(new TextEncoder().encode(JSON.stringify(p))).setProtectedHeader({ alg: 'EdDSA', kid: k.kid }).sign(k.privateKey ?? k.key);
+  const layla = withKey(await citizenKey(db, LAYLA));
+  const omar = withKey(await citizenKey(db, OMAR));
+  const sellerSig = await layla(body(LAYLA, 'seller', q.contract_sha256, q.sale_id));
+  const offer = await call({ method: 'POST', path: \`/x/vehicles/\${encodeURIComponent(plate)}/sales\`, subject: LAYLA, body: { quote: q.quote, signature: sellerSig } });
+  const accept = async (sig, subject = OMAR) => {
+    try { await call({ method: 'POST', path: \`/x/vehicle-sales/\${offer.id}/accept\`, subject, body: { signature: sig } }); return 'ACCEPTED'; }
+    catch (e) { return e?.code ?? String(e?.message ?? 'error').slice(0, 40); }
+  };
+  r.price = await accept(await omar(body(OMAR, 'buyer', sha256hex(q.contract.replace('250000', '1')), offer.id)));
+  const own = await loadOwnKey();
+  r.member = await accept(await withKey(own)(body(OMAR, 'buyer', q.contract_sha256, offer.id)));
+  r.signer = await accept(await layla(body(LAYLA, 'buyer', q.contract_sha256, offer.id)));
+  r.role = await accept(sellerSig);
+  r.other = await accept(await omar(body(OMAR, 'buyer', q.contract_sha256, offer.id)), YOUSEF);
+  await call({ method: 'POST', path: \`/x/vehicle-sales/\${offer.id}/cancel\`, subject: LAYLA, body: {} });
+  const after = await call({ method: 'GET', path: \`/x/persons/\${LAYLA}/assets\`, subject: LAYLA });
+  r.owner = after.vehicles.some((v) => v.plate === plate) ? 'unchanged' : 'MOVED';
+} catch (e) { r.error = String(e?.message ?? e).slice(0, 120); }
+console.log(JSON.stringify(r)); await db.end();" 2>&1 | tail -1)
+sres() { local v; v=$(echo "$sale" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res sale "$2" $([ -n "$v" ] && [ "$v" != ACCEPTED ] && [ "$v" != MOVED ] && echo BLOCKED || echo OPEN) "${3:-}: ${v:-no answer}"; }
+sres price  "compromised Mithaq changes the price after the contract was signed" "the Authority compares the signed hash with its own contract"
+sres member "compromised Mithaq signs the contract with its OWN key instead of the citizen's" "only a key Mithaq publishes for that citizen is accepted"
+sres signer "compromised Mithaq has the seller sign as if they were the buyer" "the signature must name the right signer"
+sres role   "compromised Mithaq re-uses the seller's signature as the buyer's" "a signature is bound to its side of the contract"
+sres other  "compromised Mithaq accepts an offer for a citizen who is not the buyer" "the Authority checks who the offer is for"
+sres owner  "the vehicle stayed with its owner after all of the above" "the offer was cancelled, nothing moved"

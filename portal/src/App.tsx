@@ -16,6 +16,7 @@ import { CitizenLayout } from './pages/CitizenLayout.tsx';
 import { Inbox } from './pages/Inbox.tsx';
 import { LifeEvents } from './pages/LifeEvents.tsx';
 import { Delegations } from './pages/Delegations.tsx';
+import { VehicleSales } from './pages/VehicleSales.tsx';
 import { Acting } from './pages/Acting.tsx';
 import { Counter } from './pages/Counter.tsx';
 import { Registry } from './pages/Registry.tsx';
@@ -119,6 +120,7 @@ export function App() {
             <Route path="inbox" element={<Inbox />} />
             <Route path="life-events" element={<LifeEvents />} />
             <Route path="delegations" element={<Delegations />} />
+            <Route path="vehicle-sales" element={<VehicleSales />} />
             <Route path="acting/:id" element={<Acting />} />
           </Route>
           <Route path="/consent/:id" element={<RequireRole roles={['citizen']}><Consent /></RequireRole>} />

@@ -56,6 +56,19 @@ coding agent) under the author's direction, and it contains **fake data only**.
   any time.
 * **Assisted channel.** A service-centre employee can serve a citizen only after the citizen confirms with
   a one-time code. Every action is recorded with the employee's ID and reported to the citizen.
+* **Selling a vehicle between two citizens.** The seller picks one of their own vehicles, the buyer's
+  national ID and the agreed price. The Property & Vehicles Authority checks that they own it, that its
+  registration is valid, that no other sale is open for it, and that the buyer is an adult — an
+  "over 18: yes" proof from Mithaq, never a birth date — and writes the contract; the seller is shown the
+  buyer's name to confirm, and nothing else. Both parties sign that same contract with their own keys, and
+  only once both signatures verify does ownership move, in one transaction. "One open sale per vehicle" is
+  a database guarantee, so two buyers can never both be promised the same car. An offer expires by itself
+  after 72 hours, the seller can cancel until the buyer accepts, a delegate needs a separate "sell"
+  permission, and a service-centre employee can do it for a citizen who is present.
+* **A real vehicle catalog.** The vehicle register uses real makes and models — 39 makes and 254 models
+  with their body types and the model years each was sold in, named in Arabic and English — the one piece
+  of non-fictional data in Sarab. A record stores the catalog codes, so one catalog change renames every
+  record in both languages, and the staff form offers make → model → year → colour with no free text.
 * **Operations.** A monitor (containers, health, errors, disk, memory), encrypted backups with a restore
   test, a maintenance mode for planned redeploys, and alerts. Everything runs in Docker Compose, and the
   databases have no published ports.
@@ -128,12 +141,15 @@ The portal was built for screen-reader users from the start, in Arabic and Engli
 
 The project includes its own attack suites, run from the machine itself:
 
-* `make redteam`: about 70 attacks through the gateway. They cover sign-in and one-time-code brute force and races, forged
+* `make redteam`: about 85 attacks through the gateway. They cover sign-in and one-time-code brute force and races, forged
   and altered session tokens, privilege escalation, other citizens' data (IDOR), consent and proof abuse,
-  injection, path traversal, SSRF, XSS, CORS and CSRF.
-* `make redteam-inside`: an attacker who already controls one container (the gateway, the bank, the
-  operations container, Jisr or Mithaq) tries to go further. It also includes a "perfect" audit-log rewrite on a copy
-  restored from a backup.
+  vehicle sales (selling a car you do not own, accepting an offer meant for someone else, two buyers at
+  the same moment, replaying an acceptance), injection, path traversal, SSRF, XSS, CORS and CSRF.
+* `make redteam-inside`: 47 attempts in which an attacker who already controls one container (the gateway,
+  the bank, the operations container, Jisr or Mithaq) tries to go further — among them a compromised
+  identity service trying to change the price after a sale contract was signed, to sign it with its own
+  key, or to accept an offer for someone who is not the buyer. It also includes a "perfect" audit-log
+  rewrite on a copy restored from a backup.
 
 Fixes made after these runs include:
 * consent bound to its own request;
@@ -144,16 +160,20 @@ Fixes made after these runs include:
 * an audit log that the exchange layer itself cannot change;
 * a minimal read-only Docker proxy for the monitor;
 * message templates built by the notifier itself, so a compromised identity service cannot send arbitrary text;
+* a sale contract whose signatures the Property Authority verifies itself, against the keys the identity
+  service publishes, so not even that service can change a signed price or sign as the wrong person;
 * hourly off-server anchors.
 
-In the most recent run, 68 of 70 gateway attacks and 41 of 41 inside-container attacks were blocked. The
+In the most recent run, 84 of 86 gateway attacks and 47 of 47 inside-container attacks were blocked. The
 remaining two are low-severity design trade-offs and are not described here.
 
 ## Honest notes
 
 * A learning prototype built with Claude Code. Not audited, not for real people or real data.
 * All data is fake: the seed generator (`packages/shared/src/seed.ts`) creates the citizens, families,
-  records and ministries' data from scratch on first start.
+  records and ministries' data from scratch on first start. The one exception is the vehicle catalog
+  (`packages/shared/src/vehicles.ts`): real makes and models, so the vehicle register looks like a real
+  one. No real person, company or government is involved.
 * No database dumps, backups or audit-log exports are included. `.env`, keys and secrets are created on
   your machine by `make init` and are never committed.
 

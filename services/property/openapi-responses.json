@@ -82,6 +82,21 @@
           ],
           "type": "object"
          },
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "deed_no": {
           "type": "string"
          },
@@ -89,16 +104,52 @@
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
           "type": "string"
          },
+         "price": {
+          "type": "integer"
+         },
          "registration_expiry": {
           "format": "date",
+          "type": "string"
+         },
+         "sale_id": {
           "type": "string"
          },
          "share_percent": {
@@ -146,8 +197,220 @@
      "items": {},
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "type": "null"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
     "vehicles": {
-     "items": {},
+     "items": {
+      "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "color": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "days_left": {
+        "type": "integer"
+       },
+       "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
+        "type": "string"
+       },
+       "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
+        "type": "string"
+       },
+       "open_sale": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "plate": {
+        "type": "string"
+       },
+       "registration_expiry": {
+        "format": "date",
+        "type": "string"
+       },
+       "renewable": {
+        "type": "boolean"
+       },
+       "status": {
+        "type": "string"
+       },
+       "year": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "body_type",
+       "color",
+       "days_left",
+       "make",
+       "make_code",
+       "model",
+       "model_code",
+       "open_sale",
+       "plate",
+       "registration_expiry",
+       "renewable",
+       "status",
+       "year"
+      ],
+      "type": "object"
+     },
      "type": "array"
     }
    },
@@ -155,6 +418,7 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"
@@ -178,13 +442,58 @@
        },
        "detail": {
         "properties": {
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "from_id": {
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
@@ -192,12 +501,19 @@
          },
          "to_id": {
           "type": "string"
+         },
+         "year": {
+          "type": "integer"
          }
         },
         "required": [
+         "color",
          "make",
+         "make_code",
          "model",
-         "plate"
+         "model_code",
+         "plate",
+         "year"
         ],
         "type": "object"
        }
@@ -219,6 +535,10 @@
      "items": {},
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {},
+     "type": "array"
+    },
     "vehicles": {
      "items": {},
      "type": "array"
@@ -228,7 +548,35 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
+   ],
+   "type": "object"
+  },
+  "409": {
+   "properties": {
+    "details": {
+     "properties": {
+      "sale_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "sale_id"
+     ],
+     "type": "object"
+    },
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "details",
+    "error",
+    "message"
    ],
    "type": "object"
   }
@@ -325,6 +673,21 @@
     "vehicles": {
      "items": {
       "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
        "color": {
         "properties": {
          "ar": {
@@ -344,9 +707,39 @@
         "type": "integer"
        },
        "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
         "type": "string"
        },
        "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
         "type": "string"
        },
        "plate": {
@@ -364,10 +757,13 @@
        }
       },
       "required": [
+       "body_type",
        "color",
        "days_left",
        "make",
+       "make_code",
        "model",
+       "model_code",
        "plate",
        "registration_expiry",
        "status",
@@ -382,6 +778,461 @@
     "national_id",
     "properties",
     "vehicles"
+   ],
+   "type": "object"
+  }
+ },
+ "GET /x/persons/:id/vehicle-sales": {
+  "200": {
+   "properties": {
+    "buying": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_name": {
+        "properties": {},
+        "type": "object"
+       },
+       "buyer_signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "properties": {
+         "body_type": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "days_left": {
+          "type": "integer"
+         },
+         "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
+          "type": "string"
+         },
+         "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
+          "type": "string"
+         },
+         "plate": {
+          "type": "string"
+         },
+         "registration_expiry": {
+          "format": "date",
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "year": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "body_type",
+         "color",
+         "days_left",
+         "make",
+         "make_code",
+         "model",
+         "model_code",
+         "plate",
+         "registration_expiry",
+         "status",
+         "year"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_name",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_name",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "national_id": {
+     "type": "string"
+    },
+    "selling": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "buyer_signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_name": {
+        "properties": {},
+        "type": "object"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "properties": {
+         "body_type": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "days_left": {
+          "type": "integer"
+         },
+         "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
+          "type": "string"
+         },
+         "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
+          "type": "string"
+         },
+         "plate": {
+          "type": "string"
+         },
+         "registration_expiry": {
+          "format": "date",
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "year": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "body_type",
+         "color",
+         "days_left",
+         "make",
+         "make_code",
+         "model",
+         "model_code",
+         "plate",
+         "registration_expiry",
+         "status",
+         "year"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_name",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_name",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "buying",
+    "national_id",
+    "selling"
    ],
    "type": "object"
   }
@@ -404,28 +1255,81 @@
        },
        "detail": {
         "properties": {
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "from_id": {
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
           "type": "string"
          },
+         "registration_expiry": {
+          "format": "date",
+          "type": "string"
+         },
          "to_id": {
           "type": "string"
+         },
+         "year": {
+          "type": "integer"
          }
         },
         "required": [
-         "from_id",
          "make",
+         "make_code",
          "model",
+         "model_code",
          "plate",
-         "to_id"
+         "year"
         ],
         "type": "object"
        }
@@ -449,9 +1353,116 @@
      },
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": "null"
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_signed_by": {
+        "type": "null"
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "type": "null"
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "type": "null"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
     "vehicles": {
      "items": {
       "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
        "color": {
         "properties": {
          "ar": {
@@ -471,10 +1482,46 @@
         "type": "integer"
        },
        "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
         "type": "string"
        },
        "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
         "type": "string"
+       },
+       "open_sale": {
+        "type": [
+         "null",
+         "string"
+        ]
        },
        "plate": {
         "type": "string"
@@ -494,10 +1541,14 @@
        }
       },
       "required": [
+       "body_type",
        "color",
        "days_left",
        "make",
+       "make_code",
        "model",
+       "model_code",
+       "open_sale",
        "plate",
        "registration_expiry",
        "renewable",
@@ -513,6 +1564,7 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"
@@ -539,6 +1591,21 @@
          "area_m2": {
           "type": "integer"
          },
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "deed_no": {
           "type": "string"
          },
@@ -546,16 +1613,52 @@
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
           "type": "string"
          },
+         "price": {
+          "type": "integer"
+         },
          "registration_expiry": {
           "format": "date",
+          "type": "string"
+         },
+         "sale_id": {
           "type": "string"
          },
          "share_percent": {
@@ -681,8 +1784,220 @@
      },
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "type": "null"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
     "vehicles": {
-     "items": {},
+     "items": {
+      "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "color": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "days_left": {
+        "type": "integer"
+       },
+       "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
+        "type": "string"
+       },
+       "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
+        "type": "string"
+       },
+       "open_sale": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "plate": {
+        "type": "string"
+       },
+       "registration_expiry": {
+        "format": "date",
+        "type": "string"
+       },
+       "renewable": {
+        "type": "boolean"
+       },
+       "status": {
+        "type": "string"
+       },
+       "year": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "body_type",
+       "color",
+       "days_left",
+       "make",
+       "make_code",
+       "model",
+       "model_code",
+       "open_sale",
+       "plate",
+       "registration_expiry",
+       "renewable",
+       "status",
+       "year"
+      ],
+      "type": "object"
+     },
      "type": "array"
     }
    },
@@ -690,6 +2005,7 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"
@@ -728,10 +2044,58 @@
        },
        "detail": {
         "properties": {
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "from_id": {
+          "type": "string"
+         },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
@@ -741,15 +2105,19 @@
           "format": "date",
           "type": "string"
          },
+         "to_id": {
+          "type": "string"
+         },
          "year": {
           "type": "integer"
          }
         },
         "required": [
          "make",
+         "make_code",
          "model",
+         "model_code",
          "plate",
-         "registration_expiry",
          "year"
         ],
         "type": "object"
@@ -772,12 +2140,35 @@
      "type": "string"
     },
     "properties": {
-     "items": {},
+     "items": {
+      "type": []
+     },
+     "type": "array"
+    },
+    "vehicle_sales": {
+     "items": {
+      "type": []
+     },
      "type": "array"
     },
     "vehicles": {
      "items": {
       "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
        "color": {
         "properties": {
          "ar": {
@@ -797,10 +2188,43 @@
         "type": "integer"
        },
        "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
         "type": "string"
        },
        "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
         "type": "string"
+       },
+       "open_sale": {
+        "type": "null"
        },
        "plate": {
         "type": "string"
@@ -820,10 +2244,14 @@
        }
       },
       "required": [
+       "body_type",
        "color",
        "days_left",
        "make",
+       "make_code",
        "model",
+       "model_code",
+       "open_sale",
        "plate",
        "registration_expiry",
        "renewable",
@@ -840,6 +2268,7 @@
     "national_id",
     "plate",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"
@@ -934,13 +2363,58 @@
        },
        "detail": {
         "properties": {
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "from_id": {
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
@@ -959,8 +2433,11 @@
         },
         "required": [
          "make",
+         "make_code",
          "model",
-         "plate"
+         "model_code",
+         "plate",
+         "year"
         ],
         "type": "object"
        }
@@ -982,6 +2459,10 @@
      "items": {},
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {},
+     "type": "array"
+    },
     "vehicles": {
      "items": {},
      "type": "array"
@@ -991,6 +2472,7 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"
@@ -1005,6 +2487,33 @@
     }
    },
    "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  },
+  "409": {
+   "properties": {
+    "details": {
+     "properties": {
+      "sale_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "sale_id"
+     ],
+     "type": "object"
+    },
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "details",
     "error",
     "message"
    ],
@@ -1049,6 +2558,573 @@
     "details",
     "error",
     "message"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/vehicle-sales/:id/accept": {
+  "200": {
+   "properties": {
+    "accepted_by": {
+     "type": "string"
+    },
+    "buyer_id": {
+     "type": "string"
+    },
+    "buyer_signed_by": {
+     "type": "string"
+    },
+    "contract": {
+     "type": "string"
+    },
+    "contract_sha256": {
+     "type": "string"
+    },
+    "created_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "decided_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "price": {
+     "type": "integer"
+    },
+    "seller_id": {
+     "type": "string"
+    },
+    "seller_signed_by": {
+     "type": "string"
+    },
+    "signatures": {
+     "properties": {
+      "buyer": {
+       "type": "boolean"
+      },
+      "seller": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "buyer",
+      "seller"
+     ],
+     "type": "object"
+    },
+    "started_by": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "accepted_by",
+    "buyer_id",
+    "buyer_signed_by",
+    "contract",
+    "contract_sha256",
+    "created_at",
+    "decided_at",
+    "expires_at",
+    "id",
+    "plate",
+    "price",
+    "seller_id",
+    "seller_signed_by",
+    "signatures",
+    "started_by",
+    "status",
+    "vehicle"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/vehicle-sales/:id/cancel": {
+  "200": {
+   "properties": {
+    "accepted_by": {
+     "type": "null"
+    },
+    "buyer_id": {
+     "type": "string"
+    },
+    "buyer_signed_by": {
+     "type": "null"
+    },
+    "contract": {
+     "type": "string"
+    },
+    "contract_sha256": {
+     "type": "string"
+    },
+    "created_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "decided_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "price": {
+     "type": "integer"
+    },
+    "seller_id": {
+     "type": "string"
+    },
+    "seller_signed_by": {
+     "type": "string"
+    },
+    "signatures": {
+     "properties": {
+      "buyer": {
+       "type": "boolean"
+      },
+      "seller": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "buyer",
+      "seller"
+     ],
+     "type": "object"
+    },
+    "started_by": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "accepted_by",
+    "buyer_id",
+    "buyer_signed_by",
+    "contract",
+    "contract_sha256",
+    "created_at",
+    "decided_at",
+    "expires_at",
+    "id",
+    "plate",
+    "price",
+    "seller_id",
+    "seller_signed_by",
+    "signatures",
+    "started_by",
+    "status",
+    "vehicle"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/vehicle-sales/:id/decline": {
+  "200": {
+   "properties": {
+    "accepted_by": {
+     "type": "null"
+    },
+    "buyer_id": {
+     "type": "string"
+    },
+    "buyer_signed_by": {
+     "type": "null"
+    },
+    "contract": {
+     "type": "string"
+    },
+    "contract_sha256": {
+     "type": "string"
+    },
+    "created_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "decided_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "price": {
+     "type": "integer"
+    },
+    "seller_id": {
+     "type": "string"
+    },
+    "seller_signed_by": {
+     "type": "string"
+    },
+    "signatures": {
+     "properties": {
+      "buyer": {
+       "type": "boolean"
+      },
+      "seller": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "buyer",
+      "seller"
+     ],
+     "type": "object"
+    },
+    "started_by": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "accepted_by",
+    "buyer_id",
+    "buyer_signed_by",
+    "contract",
+    "contract_sha256",
+    "created_at",
+    "decided_at",
+    "expires_at",
+    "id",
+    "plate",
+    "price",
+    "seller_id",
+    "seller_signed_by",
+    "signatures",
+    "started_by",
+    "status",
+    "vehicle"
    ],
    "type": "object"
   }
@@ -1101,6 +3177,467 @@
      },
      "required": [
       "days_left"
+     ],
+     "type": "object"
+    },
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "details",
+    "error",
+    "message"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/vehicles/:plate/sales": {
+  "201": {
+   "properties": {
+    "accepted_by": {
+     "type": "null"
+    },
+    "buyer_id": {
+     "type": "string"
+    },
+    "buyer_signed_by": {
+     "type": "null"
+    },
+    "contract": {
+     "type": "string"
+    },
+    "contract_sha256": {
+     "type": "string"
+    },
+    "created_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "decided_at": {
+     "type": "null"
+    },
+    "expires_at": {
+     "format": "date-time",
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "price": {
+     "type": "integer"
+    },
+    "seller_id": {
+     "type": "string"
+    },
+    "seller_signed_by": {
+     "type": "string"
+    },
+    "signatures": {
+     "properties": {
+      "buyer": {
+       "type": "boolean"
+      },
+      "seller": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "buyer",
+      "seller"
+     ],
+     "type": "object"
+    },
+    "started_by": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "accepted_by",
+    "buyer_id",
+    "buyer_signed_by",
+    "contract",
+    "contract_sha256",
+    "created_at",
+    "decided_at",
+    "expires_at",
+    "id",
+    "plate",
+    "price",
+    "seller_id",
+    "seller_signed_by",
+    "signatures",
+    "started_by",
+    "status",
+    "vehicle"
+   ],
+   "type": "object"
+  },
+  "409": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/vehicles/:plate/sales/quote": {
+  "200": {
+   "properties": {
+    "buyer": {
+     "properties": {
+      "name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "national_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "national_id"
+     ],
+     "type": "object"
+    },
+    "contract": {
+     "type": "string"
+    },
+    "contract_sha256": {
+     "type": "string"
+    },
+    "expires_in_seconds": {
+     "type": "integer"
+    },
+    "hours": {
+     "type": "integer"
+    },
+    "price": {
+     "type": "integer"
+    },
+    "quote": {
+     "type": "string"
+    },
+    "sale_id": {
+     "type": "string"
+    },
+    "signer": {
+     "type": "string"
+    },
+    "started_by": {
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "buyer",
+    "contract",
+    "contract_sha256",
+    "expires_in_seconds",
+    "hours",
+    "price",
+    "quote",
+    "sale_id",
+    "signer",
+    "started_by",
+    "vehicle"
+   ],
+   "type": "object"
+  },
+  "404": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  },
+  "409": {
+   "properties": {
+    "details": {
+     "properties": {
+      "sale_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "sale_id"
+     ],
+     "type": "object"
+    },
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "details",
+    "error",
+    "message"
+   ],
+   "type": "object"
+  },
+  "422": {
+   "properties": {
+    "details": {
+     "properties": {
+      "problems": {
+       "items": {
+        "properties": {
+         "code": {
+          "type": "string"
+         },
+         "field": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "code",
+         "field"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "problems"
      ],
      "type": "object"
     },
@@ -1202,6 +3739,21 @@
           ],
           "type": "object"
          },
+         "color": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
          "deed_no": {
           "type": "string"
          },
@@ -1209,16 +3761,52 @@
           "type": "string"
          },
          "make": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "make_code": {
           "type": "string"
          },
          "model": {
+          "properties": {
+           "ar": {
+            "type": "string"
+           },
+           "en": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "ar",
+           "en"
+          ],
+          "type": "object"
+         },
+         "model_code": {
           "type": "string"
          },
          "plate": {
           "type": "string"
          },
+         "price": {
+          "type": "integer"
+         },
          "registration_expiry": {
           "format": "date",
+          "type": "string"
+         },
+         "sale_id": {
           "type": "string"
          },
          "share_percent": {
@@ -1344,8 +3932,220 @@
      },
      "type": "array"
     },
+    "vehicle_sales": {
+     "items": {
+      "properties": {
+       "accepted_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "buyer_id": {
+        "type": "string"
+       },
+       "buyer_signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "plate": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "seller_id": {
+        "type": "string"
+       },
+       "seller_signed_by": {
+        "type": "string"
+       },
+       "signatures": {
+        "properties": {
+         "buyer": {
+          "type": "boolean"
+         },
+         "seller": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "buyer",
+         "seller"
+        ],
+        "type": "object"
+       },
+       "started_by": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "vehicle": {
+        "type": "null"
+       }
+      },
+      "required": [
+       "accepted_by",
+       "buyer_id",
+       "buyer_signed_by",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "expires_at",
+       "id",
+       "plate",
+       "price",
+       "seller_id",
+       "seller_signed_by",
+       "signatures",
+       "started_by",
+       "status",
+       "vehicle"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
     "vehicles": {
-     "items": {},
+     "items": {
+      "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "color": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "days_left": {
+        "type": "integer"
+       },
+       "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
+        "type": "string"
+       },
+       "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
+        "type": "string"
+       },
+       "open_sale": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "plate": {
+        "type": "string"
+       },
+       "registration_expiry": {
+        "format": "date",
+        "type": "string"
+       },
+       "renewable": {
+        "type": "boolean"
+       },
+       "status": {
+        "type": "string"
+       },
+       "year": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "body_type",
+       "color",
+       "days_left",
+       "make",
+       "make_code",
+       "model",
+       "model_code",
+       "open_sale",
+       "plate",
+       "registration_expiry",
+       "renewable",
+       "status",
+       "year"
+      ],
+      "type": "object"
+     },
      "type": "array"
     }
    },
@@ -1353,6 +4153,7 @@
     "changes",
     "national_id",
     "properties",
+    "vehicle_sales",
     "vehicles"
    ],
    "type": "object"

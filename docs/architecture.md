@@ -161,7 +161,8 @@ NATS JetStream stream SARAB_EVENTS ◀── health.birth.notified {report id, p
 ## Delegation (Phase 3)
 
 * A citizen authorises an adult (checked against the Civil Registry) for named scopes
-  (`assets.view`, `vehicles.renew`) and a period. Creating one needs a sign-in within 15 minutes; the
+  (`assets.view`, `vehicles.renew`, `vehicles.sell`, `vehicles.buy`) and a period. Selling is a scope of
+  its own on purpose: a mandate to renew a registration never allows a sale. Creating one needs a sign-in within 15 minutes; the
   **mandate is a JWS signed with the grantor's own key** (anyone can verify it with their public key).
 * To act, the delegate calls Mithaq, which checks the delegation is active and in scope and mints a
   120-second **act-as token** (`sub` = grantor, `act.sub` = delegate, `scope`, `aud` = target; modelled on
@@ -248,6 +249,70 @@ portal → Mithaq /api/identity/manage/<ministry>/persons/<id>/…   (permission
 * **Health** events and change logs record who and when, never what.
 * Jisr target guard now runs in `preValidation` (before body validation), so even an input error answered to
   a Jisr request is signed by the ministry.
+
+## Selling a vehicle between two citizens
+
+The Property & Vehicles Authority owns vehicle records, so it owns the sale; Mithaq carries the two
+citizens' wishes to it and signs the contract with the right person's key.
+
+```
+seller → Mithaq POST /api/identity/me/vehicles/<plate>/sale { buyer_id, price }   (fresh sign-in needed)
+       → Jisr   POST /x/vehicles/<plate>/sales/quote        purpose citizen-self-service
+                 Authority: owner? registration valid? no open sale? buyer ≠ seller?
+                            buyer an adult?  → Jisr GET mithaq /x/persons/<buyer>/adulthood
+                                                  purpose adulthood-check → signed "over 18: yes/no"
+                            buyer's NAME only → Jisr GET civil-registry /x/persons/<buyer>/name
+                                                  purpose ownership-transfer
+                 → writes the contract text, returns it with a 10-minute quote signed with its own key
+       ← Mithaq signs the contract with the seller's key (JWS, typ sarab-document-signature,
+                 claims: doc_sha256, sale_id, role: seller) and keeps it in the seller's documents
+       → Jisr   POST /x/vehicles/<plate>/sales { quote, signature }
+                 Authority: re-checks, verifies the signature against the keys Mithaq publishes
+                 (Jisr GET mithaq /x/citizens/<id>/signing-keys, purpose signature-check),
+                 INSERTs the one open sale (partial unique index) → event property.vehicle.sale.offered
+buyer  → Mithaq POST /api/identity/me/vehicle-sales/<id>/accept                   (fresh sign-in needed)
+       → signs the SAME contract text (role: buyer)
+       → Jisr   POST /x/vehicle-sales/<id>/accept { signature }
+                 Authority: verifies BOTH signatures and the stored contract hash, then in ONE transaction
+                 moves the owner, writes transfers + record_changes for both people, and emits
+                 property.vehicle.sold
+```
+
+* **One open sale per vehicle** is enforced by the database (`vehicle_sales_one_open`, a unique index on
+  `plate WHERE status = 'offered'`), so two buyers can never both be promised the same car.
+* **Replay-safe**: the acceptance is a single conditional `UPDATE … WHERE status = 'offered'`; a repeat
+  finds nothing to update and gets 409. Declining, cancelling and the 72-hour expiry sweep work the same way.
+* **What a signature is bound to**: the contract's SHA-256, the sale id and the side (seller / buyer). A
+  price changed after signing, a signature from another sale or another role, or one made with a key that is
+  not that citizen's, are all refused by the Authority — including when the request comes from Mithaq itself
+  (`make redteam-inside`). Mithaq holds the cloud keys, so it can sign *for* a citizen; device-held keys
+  (Phase 6) remove even that, and the sale ceremony (`purpose: 'sale'`) supports them.
+* **Delegates** need `vehicles.sell` (offer, cancel) or `vehicles.buy` (accept, decline); the delegate signs
+  in their own name and the contract text says on whose behalf. **Service-centre employees** act inside a
+  confirmed counter session (purpose `assisted-service`, act-as token with those scopes); the citizen is
+  present, so their own key signs — or, if their key is on a device they did not bring, Mithaq attests that
+  they confirmed in person, exactly as for a delegation mandate.
+* **The Authority's own hands are tied while an offer is open**: a staff transfer or deregistration of that
+  vehicle is refused (`sale_in_progress`).
+* **The buyer's privacy**: the seller learns the buyer's name, nothing else; the buyer learns the seller's
+  name. Both reads are name-only, at the source, and appear in the other person's "who accessed my data",
+  as does the adulthood proof. No birth date is involved anywhere in a sale.
+* **Events**: `property.vehicle.sale.offered`, `property.vehicle.sold`, `.sale.declined`, `.sale.cancelled`,
+  `.sale.expired` — each one to both parties' inbox and to the news feed, in the language of the person
+  whose action caused it.
+
+## The vehicle catalog (real makes and models)
+
+`packages/shared/src/vehicles.ts` is the single catalog: 39 real makes and 254 models with body type,
+production years and Arabic + English names (the one piece of non-fictional data in Sarab). A vehicle
+record stores the **codes** (`make_code`, `model_code`, `body_type`); names are resolved on every read
+(`services/property/src/vehicle.ts`), so a catalog change renames every record in both languages, and
+events carry both names so a message can be written in either one. The staff form is driven by the same
+catalog (`RECORD_OPTIONS.vehicle_makes`): make → model → year → colour, by index, with no free text; the
+Authority re-checks that the model belongs to the make and that the year is one the model was sold in.
+When the catalog generation in `services/property/src/index.ts` changes, the Property service deletes every
+vehicle record (seeded or staff-entered, with their renewals, transfers and sales) and regenerates the
+seeded citizens' vehicles deterministically.
 
 ## Tamper demo (Phase 4)
 

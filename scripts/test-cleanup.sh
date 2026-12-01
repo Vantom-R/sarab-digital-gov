@@ -16,7 +16,7 @@
 #
 # Removed: the person (registry), their birth / registration record, health record and vaccinations,
 # employment row, job history and child benefit (labor), anything in education / property / consent / bank
-# (including each ministry's record_changes log, marriages, vehicle transfers), the
+# (including each ministry's record_changes log, marriages, vehicle transfers and sales), the
 # Mithaq account with its passkeys, keys, sessions, inbox and activation codes,
 # the parents' life event and the inbox messages it produced.
 # Kept on purpose: Jisr's audit log. It is hash-chained, so deleting entries would break the chain;
@@ -104,6 +104,8 @@ q property "${A[@]}" <<'SQL'
 BEGIN;
 DELETE FROM record_changes WHERE national_id = ANY(:'ids'::text[]);
 DELETE FROM transfers WHERE plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[])) OR from_id = ANY(:'ids'::text[]) OR to_id = ANY(:'ids'::text[]);
+-- Vehicle sales: after the transfers that point at them (transfers.sale_id), before their vehicles.
+DELETE FROM vehicle_sales WHERE seller_id = ANY(:'ids'::text[]) OR buyer_id = ANY(:'ids'::text[]) OR plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[]));
 DELETE FROM renewals WHERE owner_id = ANY(:'ids'::text[]) OR plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[]));
 DELETE FROM vehicles WHERE owner_id = ANY(:'ids'::text[]);
 DELETE FROM properties WHERE owner_id = ANY(:'ids'::text[]);

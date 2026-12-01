@@ -22,7 +22,9 @@ export const MINISTRY_KEYS: Ministry[] = ['civil', 'education', 'labor', 'proper
 export interface Options {
   degree_levels: { value: string; name: Bi }[]; institutions: Bi[]; majors: Bi[]; grades: Bi[]; study_stages: Bi[];
   employers: { name: Bi; sector: string }[]; job_titles: Bi[]; non_job_statuses: { value: string; name: Bi }[];
-  vehicle_makes: { make: string; models: string[] }[]; vehicle_colors: Bi[]; property_types: Bi[];
+  // The real vehicle catalog: a make, then that make's models with their body type and model years.
+  vehicle_makes: { code: string; name: Bi; origin: string; models: { code: string; name: Bi; body: string; body_type: Bi; from: number; to: number; ev: boolean }[] }[];
+  vehicle_colors: Bi[]; vehicle_body_types: Record<string, Bi>; property_types: Bi[];
   blood_types: string[]; allergies: Bi[]; conditions: Bi[]; vaccines: Bi[]; clinics: Bi[];
   cities: { index: number; name: Bi }[]; districts: { index: number; name: Bi }[];
   ministries: { key: Ministry; name: Bi }[]; employee_id: string;

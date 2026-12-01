@@ -4,7 +4,8 @@ import { api, ApiError } from '../api.ts';
 import { useI18n, type Bi, type Key, hasKey } from '../i18n.tsx';
 import { ErrorSummary, type ErrorItem, Loading, PageTitle, TableRegion, useAnnounce } from '../a11y.tsx';
 import { useErrorText } from '../session.tsx';
-import { VehiclesTable, type Assets, type Vehicle } from './MyData.tsx';
+import { useVehicleLabel, VehiclesTable, type Assets, type Vehicle } from './MyData.tsx';
+import type { Sale } from './VehicleSales.tsx';
 import { Filters, Pager, useListing } from '../listing.tsx';
 import { useActionFilters } from './Admin.tsx';
 
@@ -32,6 +33,11 @@ export function Counter() {
   const [chosen, setChosen] = useState<string[]>(['vehicles.renew']);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sales, setSales] = useState<{ selling: Sale[]; buying: Sale[] } | null>(null);
+  const [selling, setSelling] = useState<Vehicle | null>(null);
+  const [saleBuyer, setSaleBuyer] = useState('');
+  const [salePrice, setSalePrice] = useState('');
+  const label = useVehicleLabel();
 
   const list = useListing<Action>('/api/identity/counter/actions', 'actions');
   const actionFields = useActionFilters(false);
@@ -65,9 +71,31 @@ export function Counter() {
 
   const end = () => void run(async () => {
     await api(`/api/identity/counter/sessions/${active!.id}/end`, { body: {} });
-    setActive(null); setAssets(null); setNid('');
+    setActive(null); setAssets(null); setNid(''); setSales(null); setSelling(null);
     announce(t('counterEnded'));
     window.setTimeout(() => document.getElementById('start-h')?.focus(), 50);
+  });
+
+  // ---- Selling or buying for the citizen at the counter (they are present and their key signs) ----
+  const saleUrl = (rest: string) => `/api/identity/counter/sessions/${active!.id}${rest}`;
+  const loadSales = async () => setSales(await api<{ selling: Sale[]; buying: Sale[] }>(saleUrl('/vehicle-sales')));
+  const offer = (e: FormEvent) => { e.preventDefault(); void run(async () => {
+    if (!selling) return;
+    if (!/^\d{10}$/.test(saleBuyer.trim())) throw new FieldError('co-buyer', `${t('vsBuyerId')}: ${t('delegNeedId')}`);
+    if (!/^\d{1,7}$/.test(salePrice.trim()) || Number(salePrice) < 1) throw new FieldError('co-price', `${t('vsPrice')}: ${t('errRequired')}`);
+    await api(saleUrl(`/vehicles/${encodeURIComponent(selling.plate)}/sale`), { body: { buyer_id: saleBuyer.trim(), price: Number(salePrice) } });
+    const text = t('vsOfferSent', { name: saleBuyer.trim() });
+    setMsg(text); announce(text);
+    setSelling(null); setSaleBuyer(''); setSalePrice('');
+    await loadSales();
+    setAssets(await api<Assets>(saleUrl('/assets')));
+  }); };
+  const answerSale = (sale: Sale, what: 'accept' | 'decline' | 'cancel') => void run(async () => {
+    await api(saleUrl(`/vehicle-sales/${encodeURIComponent(sale.id)}/${what}`), { body: {} });
+    const text = what === 'accept' ? t('vsAccepted', { vehicle: sale.vehicle ? label(sale.vehicle) : sale.plate }) : what === 'decline' ? t('vsDeclined') : t('vsCancelled');
+    setMsg(text); announce(text);
+    await loadSales();
+    setAssets(await api<Assets>(saleUrl('/assets')));
   });
 
   const renew = async (v: Vehicle) => {
@@ -138,7 +166,57 @@ export function Counter() {
           <h3>{t('vehicles')}</h3>
           {!assets ? (
             <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(async () => setAssets(await api<Assets>(`/api/identity/counter/sessions/${active.id}/assets`)))}>{t('counterShowVehicles')}</button>
-          ) : <VehiclesTable vehicles={assets.vehicles} onRenew={renew} />}
+          ) : <VehiclesTable vehicles={assets.vehicles} onRenew={renew} onSell={(v) => { setSelling(v); setSaleBuyer(''); setSalePrice(''); window.setTimeout(() => document.getElementById('co-sell-h')?.focus(), 50); }} />}
+          {selling && (
+            <div className="sub-form" role="group" aria-labelledby="co-sell-h">
+              <h3 id="co-sell-h" tabIndex={-1}>{t('vsSellHeading', { vehicle: label(selling) })}</h3>
+              <form onSubmit={offer} noValidate>
+                <div className="field">
+                  <label htmlFor="co-buyer">{t('vsBuyerId')}</label>
+                  <p id="co-buyer-hint" className="hint">{t('vsBuyerIdHint')}</p>
+                  <input id="co-buyer" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={10} value={saleBuyer} aria-describedby="co-buyer-hint" onChange={(e) => setSaleBuyer(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label htmlFor="co-price">{t('vsPrice')}</label>
+                  <p id="co-price-hint" className="hint">{t('vsPriceHint')}</p>
+                  <input id="co-price" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={7} value={salePrice} aria-describedby="co-price-hint" onChange={(e) => setSalePrice(e.target.value)} />
+                </div>
+                <div className="actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('working') : t('vsSendOffer')}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setSelling(null)}>{t('mg_cancel')}</button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <h3 id="co-sales-h">{t('vsTitle')}</h3>
+          {!sales ? (
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(loadSales)}>{t('vsShowSales')}</button>
+          ) : [...sales.selling, ...sales.buying].length === 0 ? <p>{t('mg_no_sales')}</p> : (
+            <TableRegion caption={t('vsTitle')} visuallyHiddenCaption>
+              <thead><tr><th scope="col">{t('vehicle')}</th><th scope="col">{t('vsPriceCol')}</th><th scope="col">{t('colStatus')}</th><th scope="col">{t('colAction2')}</th></tr></thead>
+              <tbody>
+                {[...sales.selling, ...sales.buying].map((sl) => (
+                  <tr key={sl.id}>
+                    <th scope="row">{sl.vehicle ? label(sl.vehicle) : sl.plate}</th>
+                    <td>{t('vsAmount', { price: sl.price })}</td>
+                    <td>{hasKey(`vsStatus_${sl.status}`) ? t(`vsStatus_${sl.status}` as Key) : sl.status}</td>
+                    <td className="row-actions">
+                      {sl.status === 'offered' && sl.buyer_id === active.record.national_id && (
+                        <>
+                          <button type="button" className="btn btn-primary btn-small" disabled={busy} aria-label={t('vsAcceptFor', { vehicle: sl.vehicle ? label(sl.vehicle) : sl.plate })} onClick={() => answerSale(sl, 'accept')}>{t('vsAccept')}</button>
+                          <button type="button" className="btn btn-secondary btn-small" disabled={busy} aria-label={t('vsDeclineFor', { vehicle: sl.vehicle ? label(sl.vehicle) : sl.plate })} onClick={() => answerSale(sl, 'decline')}>{t('vsDecline')}</button>
+                        </>
+                      )}
+                      {sl.status === 'offered' && sl.seller_id === active.record.national_id && (
+                        <button type="button" className="btn btn-secondary btn-small" disabled={busy} aria-label={t('vsCancelFor', { vehicle: sl.vehicle ? label(sl.vehicle) : sl.plate })} onClick={() => answerSale(sl, 'cancel')}>{t('vsCancel')}</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableRegion>
+          )}
 
           <h3 id="cd-h">{t('counterDelegHeading')}</h3>
           <form onSubmit={recordDelegation} noValidate aria-labelledby="cd-h">

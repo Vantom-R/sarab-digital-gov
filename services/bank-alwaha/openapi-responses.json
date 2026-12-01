@@ -288,14 +288,12 @@
              },
              "x": {
               "type": "string"
-             },
-             "y": {
-              "type": "string"
              }
             },
             "required": [
              "alg",
              "crv",
+             "kid",
              "kty",
              "x"
             ],

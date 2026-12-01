@@ -26,6 +26,7 @@ import { issueSdJwt } from '#shared/sdjwt.ts';
 import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
 import { readCivilRecord, claimsFromRecord } from './citizen.ts';
 import { prepareDelegation, storeDelegation } from './delegations.ts';
+import { completeSaleCeremony, prepareSaleCeremony, type SalePrepared } from './vehicle-sales.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
@@ -152,17 +153,22 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
   // ---- Ceremonies ----
   app.post('/api/identity/me/ceremonies', {
     schema: {
-      tags, security: [{ session: [] }], summary: 'Prepare a device-signed action: document | mandate | wallet',
-      body: { type: 'object', required: ['purpose', 'input'], properties: { purpose: { type: 'string', enum: ['document', 'mandate', 'wallet'] }, input: { type: 'object', additionalProperties: true } } },
+      tags, security: [{ session: [] }], summary: 'Prepare a device-signed action: document | mandate | sale | wallet',
+      body: { type: 'object', required: ['purpose', 'input'], properties: { purpose: { type: 'string', enum: ['document', 'mandate', 'sale', 'wallet'] }, input: { type: 'object', additionalProperties: true } } },
     },
   }, async (req) => {
     const s = await requireSession(req, ['citizen']);
-    const { purpose, input } = req.body as { purpose: 'document' | 'mandate' | 'wallet'; input: any };
+    const { purpose, input } = req.body as { purpose: 'document' | 'mandate' | 'sale' | 'wallet'; input: any };
     const k = await deviceKey(db, s.sub);
     let payload: Record<string, unknown>;
     if (purpose === 'document') {
       if (typeof input.title !== 'string' || !input.title.trim() || typeof input.content !== 'string' || !input.content) throw httpError(400, 'validation_error', 'title and content are required');
       payload = { typ: 'sarab-document-signature', title: input.title.slice(0, 200), doc_sha256: sha256hex(input.content.slice(0, 100_000)), signer: s.sub, signer_name: s.name, signed_at: new Date().toISOString(), amr: [...s.amr, 'device-key'] };
+    } else if (purpose === 'sale') {
+      // Selling or buying a vehicle: the Property & Vehicles Authority writes the contract, and the
+      // device signs exactly its hash (services/identity/src/vehicle-sales.ts).
+      const p = await prepareSaleCeremony(db, s, requestLang(req), input ?? {});
+      payload = { ...p.payload, _prepared: { sale: p.prepared } };
     } else if (purpose === 'mandate') {
       const p = await prepareDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: String(input.delegate_id ?? '').trim(), scopes: input.scopes ?? [], days: Math.min(365, Math.max(1, Number(input.days) || 90)), via: 'portal', lang: requestLang(req) });
       payload = { ...p.mandate, _prepared: { id: p.id, delegateName: p.delegateName, validUntil: p.validUntil, scopes: input.scopes, delegate: String(input.delegate_id).trim() } };
@@ -199,6 +205,10 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
       const sigId = randomId(9);
       await db.query('INSERT INTO signatures (id, subject, title, doc_sha256, jws) VALUES ($1,$2,$3,$4,$5)', [sigId, s.sub, payload.title, payload.doc_sha256, jws]);
       return { id: sigId, jws, payload };
+    }
+    if (purpose === 'sale') {
+      await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);
+      return completeSaleCeremony(db, s, requestLang(req), prepared.sale as SalePrepared, jws!, payload);
     }
     if (purpose === 'mandate') {
       await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);

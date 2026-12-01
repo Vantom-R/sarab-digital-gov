@@ -275,6 +275,40 @@ await page.getByRole('button', { name: 'تحقق' }).click();
 await page.locator('.check-ok').waitFor();
 await axe(page, 'sign + verify');
 
+// ---------- Selling a vehicle to another citizen ----------
+// Nothing is sold here: the form is driven to its two error paths (empty, and a buyer who is 16), so the
+// error summary, the focus move and the live region are all exercised without changing any record.
+console.log('Vehicle sales page (Arabic): the form, its errors, and the offer tables');
+await page.goto(`${BASE}/citizen/vehicle-sales`);
+await page.getByRole('heading', { level: 1, name: 'بيع المركبات' }).waitFor();
+await page.waitForTimeout(700);
+await axe(page, 'vehicle sales (ar)');
+await tabAudit(page, 'vehicle sales page');
+check('vehicle sales: the offers made to me and the vehicles I am selling are separate labelled sections',
+  (await page.getByRole('region', { name: 'عروض مقدَّمة إليّ' }).count()) === 1 && (await page.getByRole('region', { name: 'مركبات أعرضها للبيع' }).count()) === 1);
+const sellForm = page.getByRole('button', { name: 'توقيع العقد وإرسال العرض' });
+if (await sellForm.count()) {
+  await sellForm.click();
+  await page.locator('.error-summary').waitFor();
+  check('vehicle sales: an empty form shows an error summary and focuses it', await page.evaluate(() => document.activeElement?.classList.contains('error-summary')), await focusedInfo(page));
+  check('vehicle sales: the summary links to the fields that need filling in',
+    (await page.locator('.error-summary a[href="#vs-buyer"]').count()) === 1 && (await page.locator('.error-summary a[href="#vs-price"]').count()) === 1);
+  await axe(page, 'vehicle sales, error summary (ar)');
+  await page.locator('#vs-plate').selectOption({ index: 1 });
+  await page.locator('#vs-buyer').fill(PERSONA.yousef);      // 16 years old: the Authority refuses
+  await page.locator('#vs-price').fill('50000');
+  const consoleBeforeSale = consoleErrors.length;  // the browser logs that deliberate 422; not a page error
+  await sellForm.click();
+  await page.waitForTimeout(1500);
+  const refusal = (await page.locator('.error-summary').textContent()) ?? '';
+  check('vehicle sales: a buyer under 18 is refused, in words the seller can act on', /18/.test(refusal), refusal.slice(0, 160));
+  await axe(page, 'vehicle sales, refusal from the Authority (ar)');
+  await snapshot(page, '13-vehicle-sales-ar');
+  consoleErrors.splice(consoleBeforeSale);
+} else {
+  check('vehicle sales: the seller has a vehicle to offer', false, 'no sell form on the page');
+}
+
 // ---------- Phase 3: inbox, life events, delegation ----------
 console.log('Citizen sub-navigation and inbox');
 const subnav = page.getByRole('navigation', { name: 'خدمات ميثاق' });
@@ -464,6 +498,10 @@ await axe(page, 'life events (en)');
 await page.goto(`${BASE}/citizen/delegations`);
 await page.waitForTimeout(600);
 await axe(page, 'delegations (en)');
+await page.goto(`${BASE}/citizen/vehicle-sales`);
+await page.getByRole('heading', { level: 1, name: 'Vehicle sales' }).waitFor();
+await page.waitForTimeout(600);
+await axe(page, 'vehicle sales (en)');
 await page.goto(`${BASE}/bank`);
 await page.waitForTimeout(500);
 await axe(page, 'bank landing (en)');
@@ -478,7 +516,9 @@ await page.getByLabel(/6-digit code sent by Telegram/).fill(acode);
 await page.getByRole('button', { name: 'Verify and sign in' }).click();
 await page.waitForURL(/\/admin$/);
 const adminNav = page.getByRole('navigation', { name: 'Audit and admin sections' });
-check('admin: a labelled section navigation, the overview is a short page', (await adminNav.count()) === 1 && (await page.locator('main table').count()) === 0);
+await adminNav.waitFor({ timeout: 15000 }).catch(() => {});   // the page mounts after the redirect
+check('admin: a labelled section navigation, the overview is a short page', (await adminNav.count()) === 1 && (await page.locator('main table').count()) === 0,
+  `nav: ${await adminNav.count()}, tables: ${await page.locator('main table').count()}`);
 await axe(page, 'admin overview (en)');
 await adminNav.getByRole('link', { name: 'Audit log', exact: true }).click();
 await page.waitForURL(/\/admin\/audit$/);
@@ -779,14 +819,23 @@ await axe(page, 'manage labor (en)');
 // Property: register a vehicle; transfer form takes focus
 await page.goto(`${BASE}/manage/${newId}/property`);
 await page.locator('#veh-make').waitFor();
+// The catalog drives the form: pick a make, then one of ITS models (no free text anywhere).
 await page.getByLabel(/^Make/).selectOption({ index: 1 });
 await page.locator('#veh-model').selectOption({ index: 1 });
+const modelHint = (await page.locator('#veh-year-hint').textContent()) ?? '';
+check('property: the year hint names the model years that model was sold in', /\d{4}–\d{4}/.test(modelHint), modelHint);
+await page.getByLabel(/^Model year/).fill('1991');
+const consoleBeforeYear = consoleErrors.length;   // a deliberate refusal; the browser logs its 422
+await page.getByRole('button', { name: 'Register a vehicle' }).click();
+await page.locator('.error-summary').waitFor();
+check('property: a model year the model was never sold in is refused on the field', /not made in that year|Model year/.test((await page.locator('.error-summary').textContent()) ?? ''));
+consoleErrors.splice(consoleBeforeYear);
 await page.getByLabel(/^Model year/).fill('2024');
 await page.getByLabel(/^Colour/).selectOption({ index: 1 });
 await page.getByRole('button', { name: 'Register a vehicle' }).click();
 await page.locator('#vehicles-h + .check-ok').waitFor();
 check('property: vehicle registered (one row, renewal not yet open)', (await page.locator('#vehicles-h ~ .table-region tbody tr').count()) === 1 && /Renewal opens 60 days before expiry/.test((await page.locator('#vehicles-h ~ .table-region').textContent()) ?? ''));
-await page.getByRole('button', { name: /^Transfer Najm/ }).click();
+await page.getByRole('button', { name: /^Transfer / }).click();
 await page.waitForTimeout(150);
 check('property: Transfer opens a form whose heading takes focus', (await focusId()) === 'transfer-h', await focusedInfo(page));
 await axe(page, 'manage property: transfer (en)');
@@ -869,7 +918,7 @@ await p3.getByRole('button', { name: 'تحقق وادخل' }).click();
 await p3.waitForURL(/\/citizen$/);
 await p3.locator('.facts').first().waitFor();
 await reflow(p3, 'citizen dashboard');
-for (const [path, label] of [['/citizen/life-events', 'life events'], ['/citizen/delegations', 'delegations'], ['/citizen/inbox', 'inbox']]) {
+for (const [path, label] of [['/citizen/life-events', 'life events'], ['/citizen/delegations', 'delegations'], ['/citizen/vehicle-sales', 'vehicle sales'], ['/citizen/inbox', 'inbox']]) {
   await p3.goto(BASE + path);
   await p3.waitForTimeout(600);
   await reflow(p3, label);
@@ -915,8 +964,8 @@ console.log('Window title follows the language on every route');
   const PUBLIC_ROUTES = ['/', '/login', '/activate', '/bank', '/bank/callback', '/no-such-page'];
   // The last two carry an id that does not exist: the page shows its error, and the title must still be
   // the route's own title, in the right language.
-  const CITIZEN_ROUTES = ['/citizen', '/citizen/inbox', '/citizen/life-events', '/citizen/delegations', '/citizen/sign',
-    '/citizen/acting/none', '/consent/none'];
+  const CITIZEN_ROUTES = ['/citizen', '/citizen/inbox', '/citizen/life-events', '/citizen/delegations', '/citizen/vehicle-sales',
+    '/citizen/sign', '/citizen/acting/none', '/consent/none'];
   const STAFF_ROUTES = ['/counter', '/registry', '/births/report', '/manage', `/manage/${PERSONA.layla}`,
     `/manage/${PERSONA.layla}/civil`, `/manage/${PERSONA.layla}/education`, `/manage/${PERSONA.layla}/labor`,
     `/manage/${PERSONA.layla}/property`, `/manage/${PERSONA.layla}/health`,

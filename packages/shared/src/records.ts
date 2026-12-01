@@ -14,7 +14,8 @@ import { httpError } from './http.ts';
 import { verifyActToken, actorTag } from './delegation.ts';
 import type { JisrContext } from './jisr.ts';
 import { CITIES } from './seed.ts';
-import { ALLERGIES, COLORS, CONDITIONS, EMPLOYERS, FIELDS, GRADES, INSTITUTES, LEVEL_NAMES, MAKES, STATUS_NAMES, UNIS } from './seed-ministries.ts';
+import { ALLERGIES, CONDITIONS, EMPLOYERS, FIELDS, GRADES, INSTITUTES, LEVEL_NAMES, STATUS_NAMES, UNIS } from './seed-ministries.ts';
+import { BODY_TYPES, COLORS, MAKES, MAX_MODELS, yearsFor } from './vehicles.ts';
 
 export const RECORD_PURPOSE = 'record-maintenance';
 
@@ -65,7 +66,14 @@ export const NON_JOB_INCOME: Record<(typeof NON_JOB_STATUSES)[number], Bilingual
 };
 export { STATUS_NAMES };
 
-export const VEHICLE_MAKES = MAKES.map(([make, models]) => ({ make, models: [...models] }));
+/** The vehicle catalog as the staff form offers it: a make, then that make's models (no free text).
+ *  Each model carries the model years it was sold in, so the form and the Authority agree on them. */
+export const VEHICLE_MAKES = MAKES.map((mk) => ({
+  code: mk.code, name: mk.name, origin: mk.origin,
+  models: mk.models.map((mo) => { const y = yearsFor(mo); return { code: mo.code, name: mo.name, body: mo.body, body_type: BODY_TYPES[mo.body], from: y.from, to: y.to, ev: !!mo.ev }; }),
+}));
+/** Upper bound of model_index in the API (the longest model list of any make). */
+export const VEHICLE_MODEL_MAX = MAX_MODELS - 1;
 export const VEHICLE_COLORS: Bilingual[] = [...COLORS];
 export const PROPERTY_TYPES: Bilingual[] = [bi('شقة', 'Apartment'), bi('فيلا', 'Villa'), bi('أرض سكنية', 'Residential land'), bi('محل تجاري', 'Shop')];
 
@@ -102,7 +110,7 @@ export const RECORD_OPTIONS = {
   institutions: INSTITUTIONS, majors: MAJORS, grades: DEGREE_GRADES, study_stages: STUDY_STAGES,
   employers: JOB_EMPLOYERS, job_titles: JOB_TITLES,
   non_job_statuses: NON_JOB_STATUSES.map((s) => ({ value: s, name: STATUS_NAMES[s] })),
-  vehicle_makes: VEHICLE_MAKES, vehicle_colors: VEHICLE_COLORS, property_types: PROPERTY_TYPES,
+  vehicle_makes: VEHICLE_MAKES, vehicle_colors: VEHICLE_COLORS, vehicle_body_types: BODY_TYPES, property_types: PROPERTY_TYPES,
   blood_types: BLOOD_TYPES, allergies: HEALTH_ALLERGIES, conditions: HEALTH_CONDITIONS, vaccines: VACCINES, clinics: CLINICS, hospitals: HOSPITALS,
 };
 

@@ -226,6 +226,10 @@ const S = new Browser();
 await S.login(PERSONA.saleh, DEMO_PASSWORD);
 const sv = await S.req('/api/identity/me/assets');
 check('Property: Saleh (elderly) has a vehicle registration expiring soon', sv.data?.vehicles?.some((v) => v.status === 'expiring_soon'), sv.data);
+check('Property: the seeded vehicles are real makes and models, named in both languages, with a body type',
+  sv.data?.vehicles?.every((v) => v.make_code && v.model_code && v.make.ar && v.make.en && v.model.ar && v.model.en && v.body_type.en && v.year >= 1990)
+  && sv.data.vehicles.some((v) => /^(Toyota|Lexus|Nissan|Honda|Mazda|Mitsubishi|Suzuki|Isuzu|Hyundai|Kia|Genesis|Ford|Chevrolet|GMC|Cadillac|Dodge|Jeep|Tesla|Mercedes-Benz|BMW|Audi|Porsche|Volkswagen|Volvo|Land Rover|Range Rover|Bentley|Rolls-Royce|Ferrari|Lamborghini|Maserati|MG|Geely|Changan|Chery|Haval|Jetour|GAC|BYD)$/.test(v.make.en)),
+  sv.data?.vehicles);
 const se = await S.req('/api/identity/me/employment');
 check('Labor: Saleh is retired with a pension', se.data?.status === 'retired' && se.data.social_insurance?.pension > 0, se.data);
 check('anonymous cannot read ministry data', (await anon.req('/api/identity/me/health')).status === 401);
@@ -477,6 +481,15 @@ const cas = await C.req(`/api/identity/counter/sessions/${cs.data.id}/assets`);
 check('employee sees Saleh’s vehicles', Array.isArray(cas.data?.vehicles) && cas.data.vehicles.length > 0, cas);
 const crn = await C.req(`/api/identity/counter/sessions/${cs.data.id}/vehicles/${encodeURIComponent(cas.data?.vehicles?.[0]?.plate ?? 'x')}/renew`, { method: 'POST', body: {} });
 check('renewal at the counter reaches Property (renewed, or too early after Omar’s renewal)', crn.status === 200 || crn.data?.error === 'too_early', crn);
+// Selling at the counter: the citizen is present and confirmed with his own code, so his key signs the
+// contract. The offer is cancelled right away, so Saleh keeps his car (the delegation demo needs it).
+const csale = await C.req(`/api/identity/counter/sessions/${cs.data.id}/vehicles/${encodeURIComponent(cas.data?.vehicles?.[0]?.plate ?? 'x')}/sale`, { body: { buyer_id: omarId, price: 60_000 } });
+check('employee offers Saleh’s car for sale at the counter: the citizen’s own key signs, the employee is named',
+  csale.status === 201 && csale.data?.status === 'offered' && csale.data.started_by === 'employee:EMP-1042' && csale.data.seller_signed_by === salehId, csale.data);
+const csales = await C.req(`/api/identity/counter/sessions/${cs.data.id}/vehicle-sales`);
+check('the employee sees the citizen’s sales at the counter', csales.data?.selling?.some((x) => x.id === csale.data?.id));
+check('…and can cancel it for him', (await C.req(`/api/identity/counter/sessions/${cs.data.id}/vehicle-sales/${csale.data?.id}/cancel`, { body: {} })).data?.status === 'cancelled');
+check('Saleh still owns his car after the counter sale was cancelled', ((await S.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === cas.data?.vehicles?.[0]?.plate));
 const cdg = await C.req(`/api/identity/counter/sessions/${cs.data.id}/delegations`, { body: { delegate_id: omarId, scopes: ['vehicles.renew'], days: 30 } });
 check('employee records Saleh’s delegation to Omar (marked as service-centre, with employee ID)', cdg.data?.created_via === 'service-centre' && cdg.data.created_by === 'EMP-1042', cdg);
 check('Saleh sees the delegation recorded for him', ((await S.req('/api/identity/me/delegations')).data?.granted ?? []).some((d) => d.id === cdg.data?.id));
@@ -485,7 +498,7 @@ check('employee finishes; the file closes again', (await C.req(`/api/identity/co
 const another = await new Browser().req('/api/identity/counter/me');
 check('anonymous cannot reach the counter', another.status === 401);
 const sAssisted = (await S.req('/api/identity/me/assisted-actions')).data?.actions ?? [];
-check('Saleh sees each counter action with the employee ID', ['session.opened', 'record.viewed', 'delegation.recorded', 'session.ended'].every((a) => sAssisted.some((x) => x.action === a && x.employee_id === 'EMP-1042')), sAssisted.map((x) => x.action));
+check('Saleh sees each counter action with the employee ID', ['session.opened', 'record.viewed', 'vehicle.offered', 'vehicle_sale.cancelled', 'delegation.recorded', 'session.ended'].every((a) => sAssisted.some((x) => x.action === a && x.employee_id === 'EMP-1042')), sAssisted.map((x) => x.action));
 const sAudit2 = (await S.req('/api/jisr/audit/mine?limit=100')).data?.entries ?? [];
 check('Saleh’s access log: Registry and Property reads by "employee:EMP-1042"', ['civil-registry', 'property'].every((tg) => sAudit2.some((e) => e.target === tg && e.purpose === 'assisted-service' && e.on_behalf_of === 'employee:EMP-1042')));
 const adminAssisted = (await A.req('/api/identity/admin/assisted-actions')).data?.actions ?? [];
@@ -798,11 +811,29 @@ check('Labor: a made-up job ID is not found', (await lb('/jobs/JOB-nope', { meth
 
 // --- Property & Vehicles (between test people only) ---
 const pr = (path, o, who = momId) => mg(`/property/persons/${who}${path}`, o);
-const v1 = await pr('/vehicles', { body: { make_index: 0, model_index: 1, year: 2022, color_index: 2 } });
+// The catalog is REAL: make 0 is Toyota, its model 1 is the Camry, model 15 the electric bZ4X (from 2022).
+const makes = opts?.vehicle_makes ?? [];
+const TOYOTA = makes.findIndex((m) => m.code === 'toyota');
+const CAMRY = makes[TOYOTA]?.models?.findIndex((m) => m.code === 'camry') ?? -1;
+const BZ4X = makes[TOYOTA]?.models?.findIndex((m) => m.code === 'bz4x') ?? -1;
+const LEXUS = makes.findIndex((m) => m.code === 'lexus');
+check('Property: the form offers real makes and models, in both languages, with body types and model years',
+  makes.length > 30 && TOYOTA >= 0 && makes[TOYOTA].name.ar === 'تويوتا' && makes[TOYOTA].name.en === 'Toyota'
+  && makes[TOYOTA].models[CAMRY].name.en === 'Camry' && makes[TOYOTA].models[CAMRY].name.ar === 'كامري'
+  && makes[TOYOTA].models[CAMRY].body_type.en === 'Sedan' && makes[TOYOTA].models[BZ4X].ev === true
+  && makes[TOYOTA].models[CAMRY].from >= 1990 && makes[TOYOTA].models[CAMRY].to >= new Date().getUTCFullYear()
+  && ['hyundai', 'kia', 'ford', 'mercedes-benz', 'tesla', 'byd', 'range-rover', 'ferrari', 'mg', 'changan'].every((c) => makes.some((m) => m.code === c))
+  && !makes.some((m) => ['Najm', 'Falak', 'Sahra Motors'].includes(m.name.en)),
+  { makes: makes.length, toyota: makes[TOYOTA]?.models?.length });
+const v1 = await pr('/vehicles', { body: { make_index: TOYOTA, model_index: CAMRY, year: 2022, color_index: 2 } });
 const plate = v1.data?.plate;
-check('Property: register a vehicle (a plate is allocated, valid one year)', v1.data?.vehicles?.some((v) => v.plate === plate && v.make === 'Najm' && v.model === 'Rihla' && v.status === 'valid'), v1.data);
-check('Property: a model that the make does not have is refused', problem(await pr('/vehicles', { body: { make_index: 1, model_index: 2, year: 2022, color_index: 0 } })) === 'not_this_make');
-check('Property: a model year in the future is refused', problem(await pr('/vehicles', { body: { make_index: 0, model_index: 0, year: 2090, color_index: 0 } })) === 'in_future');
+check('Property: register a vehicle from the catalog (a plate is allocated, valid one year)',
+  v1.data?.vehicles?.some((v) => v.plate === plate && v.make_code === 'toyota' && v.model_code === 'camry' && v.make.en === 'Toyota' && v.model.ar === 'كامري'
+    && v.body_type.en === 'Sedan' && v.year === 2022 && v.status === 'valid'), v1.data);
+check('Property: a realistic plate (three letters and four digits)', /^[\u0621-\u064A] [\u0621-\u064A] [\u0621-\u064A] \d{4}$/.test(plate ?? ''), plate);
+check('Property: a model that the make does not have is refused', problem(await pr('/vehicles', { body: { make_index: LEXUS, model_index: 15, year: 2022, color_index: 0 } })) === 'not_this_make');
+check('Property: a model year in the future is refused', problem(await pr('/vehicles', { body: { make_index: TOYOTA, model_index: CAMRY, year: 2090, color_index: 0 } })) === 'in_future');
+check('Property: a model year before that model existed is refused', problem(await pr('/vehicles', { body: { make_index: TOYOTA, model_index: BZ4X, year: 2015, color_index: 0 } })) === 'not_in_production');
 check('Property: renewing a new registration is too early', (await pr(`/vehicles/${encodeURIComponent(plate)}/renewal`, { body: {} })).data?.error === 'too_early');
 check('Property: transfer to a non-existent person is refused', problem(await pr(`/vehicles/${encodeURIComponent(plate)}/transfer`, { body: { new_owner_id: GHOST } })) === 'not_found');
 check('Property: transfer to oneself is refused', problem(await pr(`/vehicles/${encodeURIComponent(plate)}/transfer`, { body: { new_owner_id: momId } })) === 'same_person');
@@ -810,9 +841,163 @@ const tr = await pr(`/vehicles/${encodeURIComponent(plate)}/transfer`, { body: {
 check('Property: transfer the vehicle to her son', tr.status === 200 && !tr.data.vehicles.some((v) => v.plate === plate) && (await pr('', {}, sonId)).data?.vehicles?.some((v) => v.plate === plate), tr.data);
 check('Jisr audit: Property checked the new owner at the Civil Registry (in the son’s audit)', !!(await auditFind((e) => e.client === 'property' && e.target === 'civil-registry' && e.purpose === 'ownership-transfer' && e.subject === sonId)));
 check('Jisr audit: the transfer event is in both people’s audit', !!(await auditFind((e) => e.path === 'property.vehicle.transferred' && e.subject === sonId && e.on_behalf_of === 'employee:TEST-0001')) && !!(await auditFind((e) => e.path === 'property.vehicle.transferred' && e.subject === momId)));
-check('the previous owner is told', await waitInbox(M, (n) => n.type === 'property.vehicle.transferred' && n.body.en.includes(sonId)));
+check('the previous owner is told, naming the vehicle from the catalog', await waitInbox(M, (n) => n.type === 'property.vehicle.transferred' && n.body.en.includes(sonId) && n.body.en.includes('Toyota Camry') && n.body.ar.includes('تويوتا كامري')));
 check('Property: deregister the vehicle', !(await pr(`/vehicles/${encodeURIComponent(plate)}`, { method: 'DELETE' }, sonId)).data?.vehicles?.some((v) => v.plate === plate));
 check('Property: a deregistered vehicle cannot be renewed or transferred', (await pr(`/vehicles/${encodeURIComponent(plate)}/transfer`, { body: { new_owner_id: momId } }, sonId)).status === 404);
+// ---------------- Selling a vehicle between two citizens ----------------
+// The mother (a citizen with her own session) sells to her adult son; both sign the same contract with
+// their own keys, and only then does the vehicle change owner. Everything below is between test people,
+// so the clean-up at the end of the run removes it all.
+console.log('Selling a vehicle: offer → both signatures → ownership moves (and every refusal)');
+{
+  // The son activates his account, so he can answer offers himself.
+  const SON = new Browser();
+  const sv1 = await SON.req('/api/identity/auth/activation/verify', { body: { national_id: sonId, code: rs.data?.activation?.test_code } });
+  const sonPw = `Sarab-son-${RUN}`;
+  const sonSession = await SON.req('/api/identity/auth/activation/complete', { body: { activation_token: sv1.data?.activation_token, password: sonPw } });
+  check('sale: the buyer (her adult son) has a citizen account of his own', sonSession.data?.session?.sub === sonId, sonSession.data);
+  const SONEN = new Browser('en');   // the same son, reading the portal in English
+  check('sale: he can also sign in with an English portal', (await SONEN.login(sonId, sonPw)).status === 200);
+
+  // Two vehicles for the mother, from the catalog.
+  const mk = (code) => makes.findIndex((m) => m.code === code);
+  const mo = (make, code) => makes[mk(make)].models.findIndex((m) => m.code === code);
+  const carA = await pr('/vehicles', { body: { make_index: mk('hyundai'), model_index: mo('hyundai', 'sonata'), year: 2023, color_index: 0 } });
+  const carB = await pr('/vehicles', { body: { make_index: mk('kia'), model_index: mo('kia', 'sportage'), year: 2024, color_index: 1 } });
+  const plateA = carA.data?.plate;
+  const plateB = carB.data?.plate;
+  check('sale: the seller has two vehicles to sell', !!plateA && !!plateB && plateA !== plateB, { plateA, plateB });
+  const sell = (who, plate, body) => who.req(`/api/identity/me/vehicles/${encodeURIComponent(plate)}/sale`, { body });
+  const sales = async (who) => (await who.req('/api/identity/me/vehicle-sales')).data;
+
+  // ---- what is refused before anything is stored ----
+  check('sale: you cannot sell a vehicle you do not own', (await sell(SON, plateA, { buyer_id: momId, price: 50_000 })).status === 404);
+  check('sale: you cannot sell to yourself', problem(await sell(M, plateA, { buyer_id: momId, price: 50_000 })) === 'same_person');
+  check('sale: an unknown buyer is refused', (await sell(M, plateA, { buyer_id: GHOST, price: 50_000 })).data?.error === 'buyer_not_found');
+  const minorOffer = await sell(M, plateA, { buyer_id: yousef.username, price: 50_000 });
+  check('sale: a buyer under 18 is refused — checked with an "over 18" proof from Mithaq, never a birth date',
+    minorOffer.data?.error === 'buyer_under_18' && minorOffer.data?.details?.problems?.[0]?.code === 'under_18', minorOffer.data);
+  check('sale: a price of zero is refused', (await sell(M, plateA, { buyer_id: sonId, price: 0 })).status === 400);
+
+  // ---- the offer ----
+  const offer = await sell(M, plateA, { buyer_id: sonId, price: 85_000 });
+  const saleId = offer.data?.id;
+  check('sale: the seller signs the contract and the offer is created', offer.status === 201 && offer.data.status === 'offered' && offer.data.signatures?.seller === true && offer.data.signatures?.buyer === false, offer.data);
+  check('sale: the seller is shown the buyer’s NAME to confirm, and nothing else about them',
+    offer.data?.buyer?.name?.en?.includes(`Son${tag}`) && Object.keys(offer.data.buyer).sort().join() === 'name,national_id', offer.data?.buyer);
+  const contract = offer.data?.contract ?? '';
+  check('sale: the contract names the vehicle, both national IDs, the price and the date — in both languages',
+    contract.includes(plateA) && contract.includes('Hyundai Sonata 2023') && contract.includes('هيونداي سوناتا')
+    && contract.includes(momId) && contract.includes(sonId) && contract.includes('85000')
+    && contract.includes(new Date().toISOString().slice(0, 10)) && contract.includes('عقد بيع مركبة') && contract.includes('Vehicle sale contract'),
+    contract.slice(0, 200));
+  check('sale: the contract hash in the offer is the hash of that exact text', offer.data?.contract_sha256 === createHash('sha256').update(contract).digest('hex'));
+  const buying = await sales(SON);
+  check('sale: the buyer sees the offer with the vehicle, the seller’s name and the price (and the same contract)',
+    buying?.buying?.length === 1 && buying.buying[0].id === saleId && buying.buying[0].seller_name?.en?.includes(`Test${tag}`)
+    && buying.buying[0].price === 85_000 && buying.buying[0].contract === contract && buying.buying[0].vehicle?.make.en === 'Hyundai',
+    buying?.buying);
+  check('sale: the buyer is told in his inbox', await waitInbox(SON, (n) => n.type === 'property.vehicle.sale.offered' && n.body.en.includes('85000')));
+  check('sale: an offer is for ONE buyer: nobody else can accept it', (await L.req(`/api/identity/me/vehicle-sales/${saleId}/accept`, { body: {} })).status === 404);
+  check('sale: the same vehicle cannot be offered twice at once', (await sell(M, plateA, { buyer_id: wifeId, price: 90_000 })).data?.error === 'sale_in_progress');
+  check('sale: while an offer is open the Authority cannot transfer the vehicle either',
+    (await pr(`/vehicles/${encodeURIComponent(plateA)}/transfer`, { body: { new_owner_id: sonId } })).data?.error === 'sale_in_progress');
+  check('sale: …nor deregister it', (await pr(`/vehicles/${encodeURIComponent(plateA)}`, { method: 'DELETE' })).data?.error === 'sale_in_progress');
+  check('sale: the staff screen shows the open sale on the vehicle', (await pr('', {})).data?.vehicles?.find((v) => v.plate === plateA)?.open_sale === saleId);
+
+  // ---- the buyer accepts: the second signature moves ownership ----
+  const feedBefore = ((await anon.req('/api/identity/test/feed')).data?.messages ?? []).at(-1)?.id ?? 0;
+  const accepted = await SON.req(`/api/identity/me/vehicle-sales/${saleId}/accept`, { body: {} });
+  check('sale: the buyer accepts, signing the same contract', accepted.status === 200 && accepted.data.status === 'completed' && accepted.data.signatures?.buyer === true, accepted.data);
+  check('sale: ownership moved and the plate stayed the same',
+    (await SON.req('/api/identity/me/assets')).data?.vehicles?.some((v) => v.plate === plateA)
+    && !((await M.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === plateA));
+  check('sale: a replayed acceptance changes nothing', (await SON.req(`/api/identity/me/vehicle-sales/${saleId}/accept`, { body: {} })).data?.error === 'sale_not_open');
+  check('sale: the former owner is told, and the buyer too',
+    await waitInbox(M, (n) => n.type === 'property.vehicle.sold' && n.body.en.includes(sonId))
+    && await waitInbox(SON, (n) => n.type === 'property.vehicle.sold' && n.body.en.includes('Hyundai Sonata')));
+  // Both sides keep the signed contract in their documents, and anyone can verify it.
+  const sellerDoc = ((await M.req('/api/identity/me/signatures')).data?.signatures ?? []).find((d) => d.title.includes(saleId));
+  const buyerDoc = ((await SON.req('/api/identity/me/signatures')).data?.signatures ?? []).find((d) => d.title.includes(saleId));
+  check('sale: both sides see the signed contract in their documents', !!sellerDoc && !!buyerDoc && sellerDoc.doc_sha256 === buyerDoc.doc_sha256, { sellerDoc: !!sellerDoc, buyerDoc: !!buyerDoc });
+  const vrf = await anon.req('/api/identity/signatures/verify', { body: { jws: buyerDoc?.jws, content: contract } });
+  check('sale: the buyer’s signature verifies against the contract text, for anyone', vrf.data?.valid === true && vrf.data.content_matches === true && vrf.data.payload?.signer === sonId && vrf.data.payload?.role === 'buyer', vrf.data);
+  const vrfBad = await anon.req('/api/identity/signatures/verify', { body: { jws: buyerDoc?.jws, content: contract.replace('85000', '8500') } });
+  check('sale: the same signature does NOT verify against a contract with another price', vrfBad.data?.content_matches === false && vrfBad.data.reason === 'document_changed', vrfBad.data);
+  // The audit chain: the Authority's own checks are in the people's own access logs.
+  check('sale: the buyer’s access log shows the "over 18" proof the Authority asked Mithaq for',
+    !!(await auditFind((e) => e.client === 'property' && e.target === 'mithaq' && e.purpose === 'adulthood-check' && e.subject === sonId)));
+  check('sale: …and the name-only read about him at the Civil Registry',
+    !!(await auditFind((e) => e.client === 'property' && e.target === 'civil-registry' && e.purpose === 'ownership-transfer' && e.subject === sonId)));
+  check('sale: the sale event is in both people’s audit',
+    !!(await auditFind((e) => e.method === 'EVENT' && e.path === 'property.vehicle.sold' && e.subject === momId))
+    && !!(await auditFind((e) => e.method === 'EVENT' && e.path === 'property.vehicle.sold' && e.subject === sonId)));
+  let soldFeed;
+  for (let i = 0; i < 30 && !soldFeed; i++) {
+    await sleep(300);
+    soldFeed = ((await anon.req(`/api/identity/test/feed?after=${feedBefore}`)).data?.messages ?? []).find((x) => x.type === 'property.vehicle.sold');
+  }
+  check('sale: the news feed says a vehicle was sold, in the language of the person who acted, with no emoji',
+    !!soldFeed && soldFeed.text.startsWith('<b>خبر حكومي</b>\n') && /هيونداي سوناتا/.test(soldFeed.text) && /85000/.test(soldFeed.text) && !EMOJI.test(soldFeed.text), soldFeed?.text);
+
+  // ---- decline ----
+  const offer2 = await sell(M, plateB, { buyer_id: sonId, price: 120_000 });
+  check('sale: a second vehicle is offered', offer2.status === 201, offer2.data);
+  const declined = await SON.req(`/api/identity/me/vehicle-sales/${offer2.data.id}/decline`, { body: {} });
+  check('sale: the buyer can decline; the vehicle stays with the seller', declined.data?.status === 'declined'
+    && (await M.req('/api/identity/me/assets')).data?.vehicles?.some((v) => v.plate === plateB), declined.data);
+  check('sale: a declined offer cannot then be accepted', (await SON.req(`/api/identity/me/vehicle-sales/${offer2.data.id}/accept`, { body: {} })).data?.error === 'sale_not_open');
+
+  // ---- cancel, from an English portal (the message follows the person's language) ----
+  const MEN = new Browser('en');
+  check('sale: the seller signs in with an English portal', (await MEN.login(momId, newPw)).status === 200);
+  const feedBefore2 = ((await anon.req('/api/identity/test/feed')).data?.messages ?? []).at(-1)?.id ?? 0;
+  const offer3 = await sell(MEN, plateB, { buyer_id: sonId, price: 125_000 });
+  const cancelled = await MEN.req(`/api/identity/me/vehicle-sales/${offer3.data?.id}/cancel`, { body: {} });
+  check('sale: the seller can cancel while the buyer has not accepted', cancelled.data?.status === 'cancelled', cancelled.data);
+  let enFeed;
+  for (let i = 0; i < 30 && !enFeed; i++) {
+    await sleep(300);
+    enFeed = ((await anon.req(`/api/identity/test/feed?after=${feedBefore2}`)).data?.messages ?? []).find((x) => x.type === 'property.vehicle.sale.cancelled');
+  }
+  check('sale: the message about a sale started from an English portal is in English',
+    !!enFeed && enFeed.text.startsWith('<b>Government notice</b>\n') && /Vehicle offer cancelled/.test(enFeed.text) && /Kia Sportage/.test(enFeed.text)
+    // The plate itself is written in Arabic letters on every plate in Sarab, in both languages.
+    && !/[\u0600-\u06FF]/.test(enFeed.text.replaceAll(plateB, '')), enFeed?.text);
+
+  // ---- two buyers at the same moment: only one offer can be open ----
+  const [r1, r2] = await Promise.all([sell(M, plateB, { buyer_id: sonId, price: 130_000 }), sell(M, plateB, { buyer_id: wifeId, price: 131_000 })]);
+  check('sale: two buyers at the same moment — exactly one offer is created, the other is refused',
+    [r1.status, r2.status].filter((x) => x === 201).length === 1 && [r1, r2].some((r) => r.data?.error === 'sale_in_progress'), [r1.status, r2.status]);
+  const openOne = [r1, r2].find((r) => r.status === 201).data.id;
+  await M.req(`/api/identity/me/vehicle-sales/${openOne}/cancel`, { body: {} });
+
+  // ---- a delegate may sell only with the "sell" permission ----
+  const dgRenew = await M.req('/api/identity/me/delegations', { body: { delegate_id: sonId, scopes: ['vehicles.renew'], days: 7 } });
+  check('sale: a renewal mandate does not allow selling', (await SON.req(`/api/identity/acting/${dgRenew.data?.id}/vehicles/${encodeURIComponent(plateB)}/sale`, { body: { buyer_id: wifeId, price: 99_000 } })).data?.error === 'scope_missing');
+  await M.req(`/api/identity/me/delegations/${dgRenew.data?.id}`, { method: 'DELETE' });
+  const dgSell = await M.req('/api/identity/me/delegations', { body: { delegate_id: sonId, scopes: ['vehicles.sell', 'assets.view'], days: 7 } });
+  check('sale: the owner can grant "sell" explicitly', dgSell.data?.scopes?.some((x) => x.scope === 'vehicles.sell'), dgSell.data);
+  const byDelegate = await SON.req(`/api/identity/acting/${dgSell.data.id}/vehicles/${encodeURIComponent(plateB)}/sale`, { body: { buyer_id: wifeId, price: 99_000 } });
+  check('sale: a delegate with "sell" offers the vehicle and signs in their own name',
+    byDelegate.status === 201 && byDelegate.data.started_by === `delegate:${sonId}` && byDelegate.data.seller_signed_by === sonId && byDelegate.data.seller_id === momId, byDelegate.data);
+  check('sale: the contract says who signed it on whose behalf', byDelegate.data?.contract?.includes(`delegate ${sonId}, acting for the seller`));
+  check('sale: the delegate can cancel it again', (await SON.req(`/api/identity/acting/${dgSell.data.id}/vehicle-sales/${byDelegate.data.id}/cancel`, { body: {} })).data?.status === 'cancelled');
+  await M.req(`/api/identity/me/delegations/${dgSell.data.id}`, { method: 'DELETE' });
+
+  // ---- the seller sells the car back, so the test leaves the records as it found them ----
+  const back = await sell(SON, plateA, { buyer_id: momId, price: 85_000 });
+  const backSale = (await sales(M)).buying.find((x) => x.id === back.data?.id);
+  check('sale: the son sells the car back to his mother and she accepts', back.status === 201 && !!backSale
+    && (await M.req(`/api/identity/me/vehicle-sales/${back.data.id}/accept`, { body: {} })).data?.status === 'completed');
+
+  // ---- an offer nobody answers: left open here, and expired by the 72-hour sweep
+  //      (services/property/src/sale-expiry-check.ts, which make e2e runs right after this suite) ----
+  const lastOffer = await sell(M, plateB, { buyer_id: sonId, price: 140_000 });
+  check('sale: an offer waiting for the buyer has a 72-hour deadline', lastOffer.status === 201
+    && Math.round((new Date(lastOffer.data.expires_at).getTime() - Date.now()) / 3_600_000) === 72, lastOffer.data?.expires_at);
+}
+
 const p1 = await pr('/properties', { body: { type_index: 0, city_index: 2, district_index: 3, area_m2: 140, share_percent: 50 } });
 const deed = p1.data?.properties?.[0]?.deed_no;
 check('Property: add a property deed', /^DEED-/.test(deed ?? '') && p1.data.properties[0].area_m2 === 140, p1.data);
@@ -893,6 +1078,28 @@ const dOk = await W.req(`/api/identity/me/ceremonies/${dc3.data.ceremony_id}/com
 check('document signed ON THE DEVICE after a passkey check', dOk.status === 200 && dOk.data.jws === djws3, dOk);
 const dv = await anon.req('/api/identity/signatures/verify', { body: { jws: djws3, content: docText } });
 check('anyone verifies it; marked as a device-held key', dv.data?.valid === true && dv.data.key?.device_bound === true, dv.data);
+
+// Selling a vehicle with the key on her phone: Mithaq cannot sign for her, so the contract is signed there.
+const wAssets = await W.req('/api/identity/me/assets');
+const wPlate = (wAssets.data?.vehicles ?? []).find((v) => v.status !== 'expired')?.plate ?? wAssets.data?.vehicles?.[0]?.plate;
+check('a device-key citizen: Mithaq refuses to sign a sale contract for her',
+  (await W.req(`/api/identity/me/vehicles/${encodeURIComponent(wPlate ?? 'x')}/sale`, { body: { buyer_id: momId, price: 70_000 } })).data?.error === 'device_signature_required');
+const saleCer = await W.req('/api/identity/me/ceremonies', { body: { purpose: 'sale', input: { action: 'offer', plate: wPlate, buyer_id: layla.username, price: 70_000 } } });
+// The device signs something OTHER than the payload Mithaq fixed for this ceremony (here: the other
+// side of the contract). Mithaq compares the signed bytes with its own payload, so nothing is created.
+const saleWrong = await W.req(`/api/identity/me/ceremonies/${saleCer.data?.ceremony_id}/complete`, { body: { assertion: wa.authenticate(saleCer.data.options), jws: await es256(dev.privateKey, { alg: 'ES256', kid: saleCer.data.kid }, saleCer.data.payload_json.replace('"role":"seller"', '"role":"buyer"')) } });
+check('a device signature over a changed sale contract is rejected', saleWrong.data?.error === 'bad_signature', saleWrong.data);
+const saleCer2 = await W.req('/api/identity/me/ceremonies', { body: { purpose: 'sale', input: { action: 'offer', plate: wPlate, buyer_id: layla.username, price: 70_000 } } });
+check('the refused attempt created nothing: a new sale ceremony can be prepared', !!saleCer2.data?.options, saleCer2.data);
+const saleOk = saleCer2.data?.options
+  ? await W.req(`/api/identity/me/ceremonies/${saleCer2.data.ceremony_id}/complete`, { body: { assertion: wa.authenticate(saleCer2.data.options), jws: await es256(dev.privateKey, { alg: 'ES256', kid: saleCer2.data.kid }, saleCer2.data.payload_json) } })
+  : { status: 0, data: null };
+check('the sale contract is signed ON THE DEVICE (after a passkey check) and the offer is created',
+  saleOk.status === 200 && saleOk.data?.status === 'offered' && saleOk.data.seller_signed_by === aminah && saleOk.data.signatures?.seller === true, saleOk.data);
+check('the buyer sees that offer and can decline it; the seller keeps her car',
+  ((await M.req('/api/identity/me/vehicle-sales')).data?.buying ?? []).some((x) => x.id === saleOk.data?.id)
+  && (await M.req(`/api/identity/me/vehicle-sales/${saleOk.data?.id}/decline`, { body: {} })).data?.status === 'declined'
+  && ((await W.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === wPlate));
 
 // Bank account with a device-bound proof
 const wb = await W.req('/api/bank/onboarding/start', { body: { scenario: 'standard' } });
@@ -1046,7 +1253,11 @@ check('feed: marriage and divorce, with both spouses and the employee', !!fFind(
 check('feed: address change, new job, new degree, vehicle registered / transferred / renewed', ['registry.address.changed', 'labor.employment.changed', 'education.record.changed', 'property.vehicle.registered', 'property.vehicle.transferred', 'property.vehicle.renewed'].every((ty) => fFind(ty)), [...new Set(fm.map((m) => m.type))].join(','));
 check('feed: a new job names the employer and title', !!fFind('labor.employment.changed', (t) => t.includes('وظيفة جديدة')));
 check('feed: delegation granted and revoked', !!fFind('mithaq.delegation.granted', (t) => t.includes('منح تفويض')) && !!fFind('mithaq.delegation.revoked'));
-check('feed: no health details, codes or counter steps', !fm.some((m) => ['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action'].includes(m.type)) && !fm.some((m) => /\b\d{6,8}\b(?!\))/.test(m.text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, ''))));
+// No message may contain anything that looks like a one-time code: national IDs, dates and prices
+// (a sale message says what the car cost) are the only long numbers allowed.
+const noCodes = (text) => !/\b\d{6,8}\b(?!\))/.test(text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, '').replace(/\d+ (?:دينار سرابي|Sarabi dinars)/g, ''));
+check('feed: no health details, codes or counter steps', !fm.some((m) => ['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action'].includes(m.type)) && !fm.some((m) => !noCodes(m.text)),
+  fm.filter((m) => !noCodes(m.text)).map((m) => m.text.slice(0, 120)));
 
 
 console.log('Rate limiting');

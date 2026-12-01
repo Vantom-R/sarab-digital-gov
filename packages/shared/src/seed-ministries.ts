@@ -1,9 +1,10 @@
 // Deterministic FAKE ministry data. Each ministry calls only its own generator, keyed by
 // national ID, so data stays consistent across services without any shared database.
-// All institutions, employers, vehicle makes and plates are fictional.
+// All institutions, employers and places are fictional; the vehicle catalog is real (vehicles.ts).
 import { createHash } from 'node:crypto';
 import type { Bilingual } from './catalog.ts';
 import { ageOn, population, PERSONAS, type SeedPerson } from './seed.ts';
+import { COLORS, MAKES, PLATE_LETTERS, yearsFor, type BodyKey, type VehicleMake } from './vehicles.ts';
 
 /** PRNG seeded from (national ID, domain) — independent of population order. */
 function rng(id: string, domain: string) {
@@ -181,16 +182,39 @@ export function incomeBracket(monthly: number): Bilingual {
 }
 
 // ---------------- Property & Vehicles ----------------
+// The vehicle catalog is REAL (packages/shared/src/vehicles.ts): real makes, real models, their body
+// types and the model years they were sold in. A vehicle record stores the make and model CODES; the
+// names come from the catalog, in both languages.
 
 export interface Vehicle {
-  plate: string; make: string; model: string; year: number; color: Bilingual;
+  plate: string; make_code: string; model_code: string; body_type: BodyKey; year: number; color: Bilingual;
   registration_expiry: string; status: 'valid' | 'expiring_soon' | 'expired';
 }
 export interface PropertyDeed { deed_no: string; type: Bilingual; city: Bilingual; district: Bilingual; area_m2: number; share_percent: number }
 
-export const MAKES = [['Najm', ['Sahm', 'Rihla', 'Barq']], ['Falak', ['Madar', 'Kawkab']], ['Sahra Motors', ['Kathib', 'Wadi', 'Ghazal']]] as const;
-export const COLORS = [bi('أبيض', 'White'), bi('فضي', 'Silver'), bi('أسود', 'Black'), bi('رملي', 'Sand'), bi('أزرق', 'Blue')] as const;
-export const PLATE_LETTERS = ['س ر ب', 'ن خ ل', 'م ر ج', 'ق م ر', 'ر ي م'] as const;
+export { COLORS, PLATE_LETTERS } from './vehicles.ts';
+
+/** A plate as the register writes it: three letters and four digits, e.g. "ر س ن 4821". */
+export function makePlate(pick: <T>(a: readonly T[]) => T, digits: number): string {
+  const l = [pick(PLATE_LETTERS), pick(PLATE_LETTERS), pick(PLATE_LETTERS)].map((x) => x.ar).join(' ');
+  return `${l} ${digits}`;
+}
+
+/** How likely a make is on Sarab's roads: mass-market makes are common, exotics are rare. */
+const WEIGHT: Record<string, number> = {
+  toyota: 22, hyundai: 14, kia: 11, nissan: 10, chevrolet: 7, ford: 6, honda: 5, mazda: 5, mitsubishi: 4,
+  lexus: 4, gmc: 3, isuzu: 2, suzuki: 2, 'mercedes-benz': 3, bmw: 2, 'land-rover': 1, 'range-rover': 1,
+  jeep: 1, dodge: 1, cadillac: 1, audi: 1, volkswagen: 1, volvo: 1, genesis: 1, mg: 2, geely: 1, changan: 1,
+  chery: 1, haval: 1, jetour: 1, gac: 1, byd: 1, tesla: 1, porsche: 0.4,
+  bentley: 0.1, 'rolls-royce': 0.1, ferrari: 0.1, lamborghini: 0.1, maserati: 0.2,
+};
+const TOTAL_WEIGHT = MAKES.reduce((a, mk) => a + (WEIGHT[mk.code] ?? 1), 0);
+
+function pickMake(next: () => number): VehicleMake {
+  let x = next() * TOTAL_WEIGHT;
+  for (const mk of MAKES) { x -= WEIGHT[mk.code] ?? 1; if (x <= 0) return mk; }
+  return MAKES[0]!;
+}
 
 function vehicleStatus(expiry: string): Vehicle['status'] {
   const days = (new Date(`${expiry}T00:00:00Z`).getTime() - Date.now()) / 86_400_000;
@@ -205,12 +229,16 @@ export function assetsFor(p: SeedPerson): { vehicles: Vehicle[]; properties: Pro
   if (age < 18) return { vehicles, properties };
   const nVehicles = p.national_id === personas().saleh ? 1 : r.chance(0.7) ? r.int(1, 2) : 0;
   for (let i = 0; i < nVehicles; i++) {
-    const [make, models] = r.pick(MAKES);
+    const mk = pickMake(r.next);
+    const mo = r.pick(mk.models);
+    const { from, to } = yearsFor(mo);
+    // Model years lean recent: most cars on the road are from the last few years, a few are much older.
+    const year = Math.max(from, to - Math.floor(r.next() * r.next() * (to - from + 1)));
     // Saleh's registration is about to expire — used for the phase 3 delegation demo.
     const expiry = p.national_id === personas().saleh ? addDays(12) : addDays(r.int(-40, 360));
     vehicles.push({
-      plate: `${r.pick(PLATE_LETTERS)} ${r.int(1000, 9999)}`, make, model: r.pick(models), year: r.int(2008, 2026),
-      color: r.pick(COLORS), registration_expiry: expiry, status: vehicleStatus(expiry),
+      plate: makePlate(r.pick, r.int(1000, 9999)), make_code: mk.code, model_code: mo.code, body_type: mo.body,
+      year, color: r.pick(COLORS), registration_expiry: expiry, status: vehicleStatus(expiry),
     });
   }
   if (age >= 28 && (p.marital_status === 'married' || r.chance(0.3)) && r.chance(0.6)) {

@@ -15,6 +15,11 @@ export const BIRTH_STEPS = ['health.birth.notified', 'registry.birth.named', 're
 const BIRTH_RELATED = ['registry.birth.awaiting_name', 'registry.birth.name_proposed', 'registry.birth.name_overdue'];
 
 const fmtDate = (d: string) => d?.slice(0, 10);
+/** The vehicle as an event carries it: make and model names in both languages, year and plate. */
+const vehicleOf = (d: any): Bilingual => {
+  const one = (l: 'ar' | 'en') => `${d.make?.[l] ?? ''} ${d.model?.[l] ?? ''} ${d.year ?? ''} (${d.plate ?? ''})`.replace(/\s+/g, ' ').trim();
+  return { ar: one('ar'), en: one('en') };
+};
 
 /** Inbox message for one person about one event (null = nothing to tell this person). */
 function message(e: SarabEvent, to: string, delegations: Map<string, any>): { title: Bilingual; body: Bilingual; link?: string } | null {
@@ -81,22 +86,22 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
         link: '/citizen/life-events',
       };
     case 'property.vehicle.renewed': {
-      const vehicle = `${d.make} ${d.model} (${d.plate})`;
+      const v = vehicleOf(d);
       if (d.via === 'records') {
-        return { title: { ar: 'جدّدت الهيئة رخصة السير', en: 'Registration renewed by the Authority' }, body: { ar: `${vehicle} — سارية حتى ${fmtDate(d.new_expiry)}. ${by.ar}`, en: `${vehicle} — valid until ${fmtDate(d.new_expiry)}. ${by.en}` } };
+        return { title: { ar: 'جدّدت الهيئة رخصة السير', en: 'Registration renewed by the Authority' }, body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.new_expiry)}. ${by.ar}`, en: `${v.en} — valid until ${fmtDate(d.new_expiry)}. ${by.en}` } };
       }
       if (d.on_behalf_of === 'self') {
-        return { title: { ar: 'جُدّدت رخصة السير', en: 'Vehicle registration renewed' }, body: { ar: `${vehicle} — سارية حتى ${fmtDate(d.new_expiry)}.`, en: `${vehicle} — valid until ${fmtDate(d.new_expiry)}.` } };
+        return { title: { ar: 'جُدّدت رخصة السير', en: 'Vehicle registration renewed' }, body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.new_expiry)}.`, en: `${v.en} — valid until ${fmtDate(d.new_expiry)}.` } };
       }
       if (String(d.on_behalf_of).startsWith('employee:')) {
-        return { title: { ar: 'جُدّدت رخصة السير في مركز الخدمة', en: 'Registration renewed at a service centre' }, body: { ar: `${vehicle} — سارية حتى ${fmtDate(d.new_expiry)}. نفّذها الموظف ${d.renewed_by} بحضورك.`, en: `${vehicle} — valid until ${fmtDate(d.new_expiry)}. Done by employee ${d.renewed_by} with you present.` } };
+        return { title: { ar: 'جُدّدت رخصة السير في مركز الخدمة', en: 'Registration renewed at a service centre' }, body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.new_expiry)}. نفّذها الموظف ${d.renewed_by} بحضورك.`, en: `${v.en} — valid until ${fmtDate(d.new_expiry)}. Done by employee ${d.renewed_by} with you present.` } };
       }
       if (to === d.renewed_by) {
-        return { title: { ar: 'جدّدت رخصة سير نيابةً عن غيرك', en: 'You renewed a registration for someone' }, body: { ar: `${vehicle} — سارية حتى ${fmtDate(d.new_expiry)}.`, en: `${vehicle} — valid until ${fmtDate(d.new_expiry)}.` }, link: '/citizen/delegations' };
+        return { title: { ar: 'جدّدت رخصة سير نيابةً عن غيرك', en: 'You renewed a registration for someone' }, body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.new_expiry)}.`, en: `${v.en} — valid until ${fmtDate(d.new_expiry)}.` }, link: '/citizen/delegations' };
       }
       return {
         title: { ar: 'جدّد مفوَّضك رخصة سير مركبتك', en: 'Your delegate renewed your vehicle registration' },
-        body: { ar: `${vehicle} — سارية حتى ${fmtDate(d.new_expiry)}. قام بذلك صاحب الهوية ${d.renewed_by} بموجب تفويضك.`, en: `${vehicle} — valid until ${fmtDate(d.new_expiry)}. Done by ID ${d.renewed_by} under your delegation.` },
+        body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.new_expiry)}. قام بذلك صاحب الهوية ${d.renewed_by} بموجب تفويضك.`, en: `${v.en} — valid until ${fmtDate(d.new_expiry)}. Done by ID ${d.renewed_by} under your delegation.` },
         link: '/citizen/delegations',
       };
     }
@@ -192,17 +197,74 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       const share = d.income_changed ? { ar: 'من تشاركهم إثبات العمل والدخل (كالبنك) سيرون البيانات الجديدة في المرة القادمة.', en: 'Anyone you share your employment & income proof with (such as a bank) will see the new details next time.' } : { ar: '', en: '' };
       return { title: { ar: 'حُدّث سجل عملك', en: 'Your employment record was updated' }, body: { ar: `وزارة العمل: ${emp.ar} ${share.ar} ${by.ar}`, en: `Ministry of Labor: ${emp.en} ${share.en} ${by.en}` }, link: '/citizen' };
     }
-    case 'property.vehicle.registered':
-      return { title: { ar: 'سُجّلت مركبة باسمك', en: 'A vehicle was registered to you' }, body: { ar: `${d.make} ${d.model} ${d.year} — اللوحة ${d.plate}، سارية حتى ${fmtDate(d.registration_expiry)}. ${by.ar}`, en: `${d.make} ${d.model} ${d.year} — plate ${d.plate}, valid until ${fmtDate(d.registration_expiry)}. ${by.en}` }, link: '/citizen' };
+    case 'property.vehicle.registered': {
+      const v = vehicleOf(d);
+      return { title: { ar: 'سُجّلت مركبة باسمك', en: 'A vehicle was registered to you' }, body: { ar: `${v.ar} — سارية حتى ${fmtDate(d.registration_expiry)}. ${by.ar}`, en: `${v.en} — valid until ${fmtDate(d.registration_expiry)}. ${by.en}` }, link: '/citizen' };
+    }
     case 'property.vehicle.transferred': {
-      const vehicle = `${d.make} ${d.model} (${d.plate})`;
+      const v = vehicleOf(d);
       return to === d.to_id
-        ? { title: { ar: 'نُقلت إليك ملكية مركبة', en: 'A vehicle was transferred to you' }, body: { ar: `${vehicle} من صاحب الهوية ${d.from_id}. ${by.ar} ${wrong.ar}`, en: `${vehicle}, from national ID ${d.from_id}. ${by.en} ${wrong.en}` }, link: '/citizen' }
-        : { title: { ar: 'نُقلت ملكية مركبتك', en: 'Your vehicle was transferred' }, body: { ar: `${vehicle} إلى صاحب الهوية ${d.to_id}. ${by.ar} ${wrong.ar}`, en: `${vehicle}, to national ID ${d.to_id}. ${by.en} ${wrong.en}` }, link: '/citizen' };
+        ? { title: { ar: 'نُقلت إليك ملكية مركبة', en: 'A vehicle was transferred to you' }, body: { ar: `${v.ar} من صاحب الهوية ${d.from_id}. ${by.ar} ${wrong.ar}`, en: `${v.en}, from national ID ${d.from_id}. ${by.en} ${wrong.en}` }, link: '/citizen' }
+        : { title: { ar: 'نُقلت ملكية مركبتك', en: 'Your vehicle was transferred' }, body: { ar: `${v.ar} إلى صاحب الهوية ${d.to_id}. ${by.ar} ${wrong.ar}`, en: `${v.en}, to national ID ${d.to_id}. ${by.en} ${wrong.en}` }, link: '/citizen' };
+    }
+    // ---- Selling a vehicle between two citizens ----
+    case 'property.vehicle.sale.offered': {
+      const v = vehicleOf(d);
+      const sale = '/citizen/vehicle-sales';
+      if (to === d.buyer_id) {
+        return {
+          title: { ar: 'عُرضت عليك مركبة للبيع', en: 'A vehicle has been offered to you' },
+          body: {
+            ar: `${v.ar} بسعر ${d.price} دينار سرابي، من صاحب الهوية ${d.seller_id}. اطّلع على العرض ووقّع العقد أو ارفضه قبل ${fmtDate(d.expires_at)}.`,
+            en: `${v.en} for ${d.price} Sarabi dinars, from national ID ${d.seller_id}. Open the offer and sign the contract, or decline it, before ${fmtDate(d.expires_at)}.`,
+          },
+          link: sale,
+        };
+      }
+      return {
+        title: { ar: 'أرسلت عرض بيع مركبة', en: 'You offered a vehicle for sale' },
+        body: {
+          ar: `${v.ar} بسعر ${d.price} دينار سرابي إلى صاحب الهوية ${d.buyer_id}. ننتظر قبوله حتى ${fmtDate(d.expires_at)}، ويمكنك الإلغاء قبل ذلك.`,
+          en: `${v.en} for ${d.price} Sarabi dinars to national ID ${d.buyer_id}. Waiting for them to accept until ${fmtDate(d.expires_at)}; you can cancel until then.`,
+        },
+        link: sale,
+      };
+    }
+    case 'property.vehicle.sold': {
+      const v = vehicleOf(d);
+      return to === d.buyer_id
+        ? {
+          title: { ar: 'أصبحت المركبة باسمك', en: 'The vehicle is now yours' },
+          body: { ar: `${v.ar} — اشتريتها بـ ${d.price} دينار سرابي من صاحب الهوية ${d.seller_id}. وقّع الطرفان العقد، ونُقلت الملكية، واللوحة لم تتغيّر. العقد في «توقيع مستند».`, en: `${v.en} — you bought it for ${d.price} Sarabi dinars from national ID ${d.seller_id}. Both parties signed, ownership moved, and the plate stays the same. The contract is in "Sign a document".` },
+          link: '/citizen/sign',
+        }
+        : {
+          title: { ar: 'بِيعت مركبتك', en: 'Your vehicle has been sold' },
+          body: { ar: `${v.ar} — بِيعت بـ ${d.price} دينار سرابي إلى صاحب الهوية ${d.buyer_id}. العقد الموقَّع من الطرفين في «توقيع مستند».`, en: `${v.en} — sold for ${d.price} Sarabi dinars to national ID ${d.buyer_id}. The contract both of you signed is in "Sign a document".` },
+          link: '/citizen/sign',
+        };
+    }
+    case 'property.vehicle.sale.declined': {
+      const v = vehicleOf(d);
+      return to === d.seller_id
+        ? { title: { ar: 'رفض المشتري عرضك', en: 'The buyer declined your offer' }, body: { ar: `${v.ar} — رفض صاحب الهوية ${d.buyer_id} العرض. المركبة ما زالت باسمك ويمكنك عرضها على شخص آخر.`, en: `${v.en} — national ID ${d.buyer_id} declined. The vehicle is still yours and you can offer it to someone else.` }, link: '/citizen/vehicle-sales' }
+        : { title: { ar: 'رفضت عرض بيع', en: 'You declined an offer' }, body: { ar: `${v.ar} — رفضت العرض المقدَّم من صاحب الهوية ${d.seller_id}.`, en: `${v.en} — you declined the offer from national ID ${d.seller_id}.` }, link: '/citizen/vehicle-sales' };
+    }
+    case 'property.vehicle.sale.cancelled': {
+      const v = vehicleOf(d);
+      return to === d.buyer_id
+        ? { title: { ar: 'أُلغي عرض البيع', en: 'The offer was cancelled' }, body: { ar: `${v.ar} — ألغى البائع (صاحب الهوية ${d.seller_id}) العرض قبل قبولك.`, en: `${v.en} — the seller (national ID ${d.seller_id}) cancelled the offer before you accepted.` }, link: '/citizen/vehicle-sales' }
+        : { title: { ar: 'ألغيت عرض البيع', en: 'You cancelled the offer' }, body: { ar: `${v.ar} — أُلغي العرض، والمركبة ما زالت باسمك.`, en: `${v.en} — the offer is cancelled and the vehicle is still yours.` }, link: '/citizen/vehicle-sales' };
+    }
+    case 'property.vehicle.sale.expired': {
+      const v = vehicleOf(d);
+      return to === d.buyer_id
+        ? { title: { ar: 'انتهت مهلة العرض المقدَّم إليك', en: 'The offer to you expired' }, body: { ar: `${v.ar} — لم تردّ خلال ${d.hours} ساعة، فانتهت مهلة العرض. اطلب من البائع عرضًا جديدًا إن كنت ما زلت ترغب بالشراء.`, en: `${v.en} — you did not answer within ${d.hours} hours, so the offer expired. Ask the seller for a new offer if you still want to buy.` }, link: '/citizen/vehicle-sales' }
+        : { title: { ar: 'انتهت مهلة عرض البيع', en: 'Your offer expired' }, body: { ar: `${v.ar} — لم يردّ المشتري خلال ${d.hours} ساعة. المركبة ما زالت باسمك ويمكنك عرضها من جديد.`, en: `${v.en} — the buyer did not answer within ${d.hours} hours. The vehicle is still yours and you can offer it again.` }, link: '/citizen/vehicle-sales' };
     }
     case 'property.record.changed': {
       const what: Record<string, Bilingual> = {
-        'vehicle.deregistered': { ar: `أُلغي تسجيل المركبة ${d.make ?? ''} ${d.model ?? ''} (${d.plate ?? ''})`, en: `vehicle ${d.make ?? ''} ${d.model ?? ''} (${d.plate ?? ''}) was deregistered` },
+        'vehicle.deregistered': { ar: `أُلغي تسجيل المركبة ${vehicleOf(d).ar}`, en: `vehicle ${vehicleOf(d).en} was deregistered` },
         'property.added': { ar: `سُجّل صك عقار (${d.type?.ar ?? ''}) رقم ${d.deed_no}`, en: `a property deed (${d.type?.en ?? ''}) was recorded, no. ${d.deed_no}` },
         'property.updated': { ar: `صُحّح صك العقار ${d.deed_no}`, en: `property deed ${d.deed_no} was corrected` },
         'property.removed': { ar: `أُزيل صك العقار ${d.deed_no}`, en: `property deed ${d.deed_no} was removed` },

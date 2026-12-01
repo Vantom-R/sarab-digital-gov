@@ -1,6 +1,7 @@
 // Citizen views of each ministry's data. Each section loads ON DEMAND, so a ministry is only
 // queried (and an entry only appears in "Who accessed my data") when the citizen asks to see it.
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { hasKey, useI18n, type Bi, type Key } from '../i18n.tsx';
 import { Loading, TableRegion, useAnnounce } from '../a11y.tsx';
@@ -150,36 +151,56 @@ export function EmploymentSection() {
 }
 
 // ---------------- Property & vehicles ----------------
-export interface Vehicle { plate: string; make: string; model: string; year: number; color: Bi; registration_expiry: string; status: 'valid' | 'expiring_soon' | 'expired'; days_left: number }
+// Make and model come from the Property Authority's real vehicle catalog, already in both languages.
+export interface Vehicle {
+  plate: string; make_code: string; model_code: string; make: Bi; model: Bi; body_type: Bi;
+  year: number; color: Bi; registration_expiry: string; status: 'valid' | 'expiring_soon' | 'expired'; days_left: number;
+}
 export interface Assets {
   vehicles: Vehicle[];
   properties: { deed_no: string; type: Bi; city: Bi; district: Bi; area_m2: number; share_percent: number }[];
 }
 
-/** Vehicles with an optional "Renew" action per row (renewal opens 60 days before expiry). */
-export function VehiclesTable({ vehicles, onRenew }: { vehicles: Vehicle[]; onRenew?: (v: Vehicle) => Promise<unknown> }) {
+/** "Toyota Camry 2022 (plate …)" — one label for buttons, messages and confirmations. */
+export function useVehicleLabel() {
+  const { b } = useI18n();
+  return (v: { make: Bi; model: Bi; year: number; plate: string }) => `${b(v.make)} ${b(v.model)} ${v.year} (${v.plate})`;
+}
+
+/** Vehicles, with optional "Renew" (opens 60 days before expiry) and "Sell" actions per row. */
+export function VehiclesTable({ vehicles, onRenew, onSell }: { vehicles: Vehicle[]; onRenew?: (v: Vehicle) => Promise<unknown>; onSell?: (v: Vehicle) => void }) {
   const { t, b, fmtDate } = useI18n();
+  const label = useVehicleLabel();
   const [busy, setBusy] = useState<string | null>(null);
   const badge = (s: string) => (s === 'valid' ? 'badge-ok' : s === 'expiring_soon' ? 'badge-info' : 'badge-bad');
+  const actions = !!(onRenew || onSell);
   if (vehicles.length === 0) return <p>{t('noVehicles')}</p>;
   return (
     <TableRegion caption={t('vehicles')} visuallyHiddenCaption>
-      <thead><tr><th scope="col">{t('plate')}</th><th scope="col">{t('vehicle')}</th><th scope="col">{t('regExpiry')}</th><th scope="col">{t('colStatus')}</th>{onRenew && <th scope="col">{t('colAction2')}</th>}</tr></thead>
+      <thead><tr><th scope="col">{t('plate')}</th><th scope="col">{t('vehicle')}</th><th scope="col">{t('regExpiry')}</th><th scope="col">{t('colStatus')}</th>{actions && <th scope="col">{t('colAction2')}</th>}</tr></thead>
       <tbody>
         {vehicles.map((v) => (
           <tr key={v.plate}>
             <th scope="row"><span dir="rtl" lang="ar">{v.plate}</span></th>
-            <td><span lang="en" dir="ltr">{v.make} {v.model}</span> {v.year} — {b(v.color)}</td>
+            <td>
+              {b(v.make)} {b(v.model)} {v.year}
+              <br /><span className="muted">{b(v.color)} — {b(v.body_type)}</span>
+            </td>
             <td>{fmtDate(v.registration_expiry)}</td>
             <td><span className={`badge ${badge(v.status)}`}>{hasKey(`vstatus_${v.status}`) ? t(`vstatus_${v.status}` as Key, { n: v.days_left }) : v.status}</span></td>
-            {onRenew && (
-              <td>
-                {v.days_left <= 60 ? (
-                  <button type="button" className="btn btn-primary btn-small" disabled={busy === v.plate} aria-label={t('renewFor', { vehicle: `${v.make} ${v.model} ${v.plate}` })}
+            {actions && (
+              <td className="row-actions">
+                {onRenew && (v.days_left <= 60 ? (
+                  <button type="button" className="btn btn-primary btn-small" disabled={busy === v.plate} aria-label={t('renewFor', { vehicle: label(v) })}
                     onClick={async () => { setBusy(v.plate); try { await onRenew(v); } finally { setBusy(null); } }}>
                     {busy === v.plate ? t('working') : t('renew')}
                   </button>
-                ) : <span className="muted">{t('renewNotYet')}</span>}
+                ) : <span className="muted">{t('renewNotYet')}</span>)}
+                {onSell && (
+                  <button type="button" className="btn btn-secondary btn-small" id={`sell-${v.plate.replace(/\s+/g, '_')}`} aria-label={t('vsSellFor', { vehicle: label(v) })} onClick={() => onSell(v)}>
+                    {t('vsSell')}
+                  </button>
+                )}
               </td>
             )}
           </tr>
@@ -193,6 +214,8 @@ export function AssetsSection() {
   const { t, b, fmtDate } = useI18n();
   const announce = useAnnounce();
   const errorText = useErrorText();
+  const navigate = useNavigate();
+  const label = useVehicleLabel();
   const [override, setOverride] = useState<Vehicle[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   return (
@@ -201,10 +224,11 @@ export function AssetsSection() {
         <>
           <h3>{t('vehicles')}</h3>
           {msg && <p className={msg.ok ? 'check-ok' : 'check-bad'}>{msg.text}</p>}
-          <VehiclesTable vehicles={override ?? a.vehicles} onRenew={async (v) => {
+          {/* Selling happens on its own page, where the contract and both signatures are shown. */}
+          <VehiclesTable vehicles={override ?? a.vehicles} onSell={(v) => navigate(`/citizen/vehicle-sales?plate=${encodeURIComponent(v.plate)}`)} onRenew={async (v) => {
             try {
               const r = await api<Vehicle & { new_expiry: string; fee: number }>(`/api/identity/me/vehicles/${encodeURIComponent(v.plate)}/renew`, { method: 'POST', body: {} });
-              const text = t('renewDone', { vehicle: `${v.make} ${v.model}`, date: fmtDate(r.new_expiry), fee: `${r.fee} ${t('currency')}` });
+              const text = t('renewDone', { vehicle: label(v), date: fmtDate(r.new_expiry), fee: `${r.fee} ${t('currency')}` });
               setOverride((override ?? a.vehicles).map((x) => (x.plate === v.plate ? { ...x, registration_expiry: r.new_expiry, status: r.status, days_left: r.days_left } : x)));
               setMsg({ ok: true, text });
               announce(text);
