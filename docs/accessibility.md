@@ -1,10 +1,10 @@
 # Accessibility — what is built, what is tested, and the manual screen-reader script
 
-Accessibility is a hard requirement for the Sarab portal. This page records **how** the portal meets it, what
+Accessibility is a hard requirement for the Brennmark portal. This page records **how** the portal meets it, what
 the automated suite proves, what it **cannot** prove, and a step-by-step script for the manual NVDA and
 VoiceOver testing that still has to be done by a person.
 
-> **Status (Phase 5):** automated checks 97/97 passing (`make a11y`), zero axe-core violations on 30+ screen
+> **Status:** automated checks 281/281 passing (`make a11y`), zero axe-core violations on 40+ screen
 > states in Arabic and English. **Manual testing with NVDA and VoiceOver has not been done yet** — no
 > automation can confirm what a screen reader actually *says* or whether the experience is pleasant.
 
@@ -41,15 +41,20 @@ VoiceOver testing that still has to be done by a person.
   vehicle sales (the page, its error summary, and the Authority's refusal when the buyer is under 18 — in
   Arabic and English),
   car dealerships (the list of companies, one showroom, and both refusals of a company that asks for more
-  data than it may), my bank account (balance, payment requests, loan form and its error summary), session
+  data than it may), my bank account (balance, payment requests, loan form and its error summary),
+  the Royal Treasury (the King's own account page), royal decrees (the King's issuing form, its error
+  summary, a published decree, a verified signature and an altered decree that fails), session
   warning — in Arabic and English, at desktop width, at 320 px, and in forced-colours mode.
 * **Focus management**: skip link first and working; focus to `h1` after navigation; to the error summary;
   to the OTP field; into confirmations; to the result heading; to the "Stay signed in" button; back to the
   start after finishing at the counter. Manage citizen: to the results heading; to a section heading after a
   save (with the result announced); to the form heading on Edit and back to the button on Cancel; into the
   remove confirmation and back to the Remove button on Cancel; server-side field errors land on the right field.
-* **Tab-through audit** (home, dashboard, consent, life events, delegations, vehicle sales, dealerships, a showroom, my bank account, counter, registration form, Manage citizen: Civil Registry and Health, forced colours): each
+* **Tab-through audit** (home, dashboard, consent, life events, delegations, vehicle sales, dealerships, a showroom, my bank account, royal decrees, counter, registration form, Manage citizen: Civil Registry and Health, forced colours): each
   stop visible, in view, with a ≥ 2 px outline or halo; no keyboard trap.
+* **Lists in the current language**: the brands line on the dealerships page is read in both languages —
+  English must use ", " and "and" and never an Arabic comma, Arabic must join the way Arabic joins lists
+  (one shared helper over `Intl.ListFormat`: `portal/src/lists.ts`).
 * **Reflow at 320 px** on home, login, bank, dashboard, life events, delegations, vehicle sales, inbox.
 * **Live regions**: announcements present after section load, revoke, life-event steps, delegation revoke,
   tamper demo (assertive), session extension.
@@ -85,7 +90,7 @@ Use the demo accounts in the README. Record a result (✓ / ✗ + note) for ever
 
 | # | Flow | Steps | What you should hear / experience | NVDA+FF | NVDA+Chrome | VO macOS | VO iOS |
 |---|---|---|---|---|---|---|---|
-| 1 | Landing | Open the home page; press **H** / rotor Headings | Page title "Republic of Sarab"; one H1; H2 "Choose a view"; links read with their card headings; language switch button announced in the *other* language ("English") | | | | |
+| 1 | Landing | Open the home page; press **H** / rotor Headings | Page title "Kingdom of Brennmark"; one H1; H2 "Choose a view"; links read with their card headings; language switch button announced in the *other* language ("English") | | | | |
 | 2 | Skip link | Tab once, Enter | "Skip to main content" → focus lands in main | | | | |
 | 3 | Language switch | Activate "English" | Page re-reads in English; voice switches from Arabic to English automatically | | | | |
 | 4 | Login errors | On Sign in, press Continue with empty fields | Error summary is read immediately (alert), fields are "invalid entry" | | | | |
@@ -116,12 +121,17 @@ Use the demo accounts in the README. Record a result (✓ / ✗ + note) for ever
 | 18j | Buying a car: the showroom | **Car dealerships** → open a company → read the table, then press one of the two "Try it" buttons | The companies are a list of cards whose headings are links; the table's row header is the car ("Changan Alsvin 2026") with its body type; each Buy button reads the car *and* the price; the refusal is announced and its heading takes focus, and the list of what the company may ask for reads as ticked items, what it may not as crossed ones | | | | |
 | 18k | Buying a car: paying | After pressing Buy and approving the consent: **My bank account** → Approve and pay | The payment request table reads payee, what for, the amount and the deadline; "Show the authorisation" is a real toggle (`aria-expanded`) and the text reads as plain text in both languages; approving asks first ("… will be taken from your account and paid to …"), then announces the new balance assertively; the dealership page updates by itself and announces the plate when the car is registered | | | | |
 | 18l | Personal loan | **My bank account** → apply with an impossible amount, then a possible one → Accept and sign | Impossible: error summary read at once, the link jumps to the amount field. Approved: the amount, the term, the monthly payment and the income **bracket** are read — never a salary; "Show the agreement" toggles; accepting asks first and then announces that the money is in the account | | | | |
+| 18m | The Royal Treasury | Sign in as the King (`1111111111`) → **My bank account** | The balance reads "Royal Treasury: unlimited" instead of a figure, followed by the total spent; the note explaining that a royal payment is never refused is read; in the history the running-balance cell reads "not applicable" rather than a number | | | | |
+| 18n | Royal decrees: issuing | As the King → **Royal decrees** → press "Sign and publish" empty, then fill both languages and publish | Empty: the error summary is read at once and each link jumps to its field; the Arabic text area reads in an Arabic voice and the English one in English; after publishing, "Royal decree RD-…-… was issued and published" is read and the decree appears in the list | | | | |
+| 18o | Royal decrees: verifying | Signed out, in English → **Royal decrees** → "Show the signature of decree RD-…" → "Verify" → change a letter of the text → "Verify" again | The show/verify buttons name the decree they belong to (unique names in a list); the decree text and the signature are plain text areas with visible labels; a valid result is read politely, an altered one assertively, and the wording says the text no longer matches what was signed | | | | |
+| 18p | Lists in both languages | On **Car dealerships**, read the "Brands" line in Arabic, then switch to English | Arabic joins the brands the way Arabic joins lists; English reads ", " and "and" — never an Arabic comma in English (`Intl.ListFormat`, `portal/src/lists.ts`) | | | | |
 | 19 | Zoom / high contrast | 400 % zoom; Windows Contrast theme | No content lost or overlapping; focus ring visible everywhere | | | | |
 
 ### Things to listen for specifically (known risk areas)
 * **Mixed direction**: national IDs, plates such as "ر س ن 4821", vehicle names ("Toyota Camry" inside an
-  Arabic sentence), account numbers ("SRB42 WAHA 1234 …"), amounts with their currency in words
-  ("48,000 دينار سرابي"), SHA-256 hashes and English API names
+  Arabic sentence), account numbers ("SRB42 WAHA 1234 …" — an identifier that kept its old prefix),
+  amounts with their currency in words ("48,000 تاج" / "48,000 Crowns"), decree numbers ("RD-2026-0001"),
+  SHA-256 hashes and English API names
   inside Arabic sentences — do they read in the right order?
 * **Digits**: the portal uses Latin digits in Arabic (`ar-u-nu-latn`); confirm the Arabic voice reads them naturally.
 * **Verbosity** during life events (four quick polite announcements) — too chatty, or helpful?

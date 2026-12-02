@@ -14,7 +14,7 @@ interface Civil {
 
 export function ManageCivil() {
   const { id = '' } = useParams();
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const opts = useOptions();
   const r = useRecord<Civil>('civil', id);
   const confirm = useConfirm();
@@ -112,7 +112,7 @@ export function ManageCivil() {
             </Section>
 
             <Section id="address" title={t('reg_address')} status={r.status}>
-              <p>{t('mg_current')}: {[b(d.address.city), b(d.address.district), d.address.street].join(t('mg_sep'))}</p>
+              <p>{t('mg_current')}: {list([b(d.address.city), b(d.address.district), d.address.street], 'plain')}</p>
               <form onSubmit={saveAddress} noValidate>
                 <SelectField id="addr-city" label={L['addr-city']} value={addr.city} onChange={(v) => setAddr({ ...addr, city: v })} options={opts.cities.map((c) => ({ value: String(c.index), label: b(c.name) }))} hint={t('mg_city_hint')} />
                 <SelectField id="addr-district" label={L['addr-district']} value={addr.district} onChange={(v) => setAddr({ ...addr, district: v })} options={opts.districts.map((c) => ({ value: String(c.index), label: b(c.name) }))} />

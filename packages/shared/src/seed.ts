@@ -1,8 +1,10 @@
-// Deterministic FAKE population for the Republic of Sarab.
+// Deterministic FAKE population for the Kingdom of Brennmark.
 // Every ministry derives its own slice from this same generator, so national IDs line up
 // across services WITHOUT any central database. All names/places are fictional.
 
 import type { Bilingual } from './catalog.ts';
+import { NATIONALITY_CODE } from './catalog.ts';
+import { ROYAL_ID, kingName } from './royal.ts';
 
 export interface SeedPerson {
   national_id: string;
@@ -10,7 +12,7 @@ export interface SeedPerson {
   family_name: Bilingual;
   gender: 'M' | 'F';
   birth_date: string; // YYYY-MM-DD
-  nationality: 'SRB';
+  nationality: string;   // the kingdom's own code (catalog.ts: NATIONALITY_CODE)
   marital_status: 'single' | 'married' | 'widowed';
   address: { city: Bilingual; district: Bilingual; street: string };
   father_id: string | null;
@@ -40,7 +42,13 @@ export function luhnDigit(base: string): string {
   }
   return String((10 - (sum % 10)) % 10);
 }
-export const isValidNationalId = (id: string) => /^1\d{9}$/.test(id) && luhnDigit(id.slice(0, 9)) === id[9];
+/**
+ * Every national ID carries a Luhn check digit — with ONE documented exception: the royal ID
+ * (packages/shared/src/royal.ts). It is the only ID in the kingdom that does not compute, it is a
+ * constant, and nothing else is exempt: every other ID still has to pass the check.
+ */
+export const isValidNationalId = (id: string) =>
+  id === ROYAL_ID || (/^1\d{9}$/.test(id) && luhnDigit(id.slice(0, 9)) === id[9]);
 
 const MALE: Bilingual[] = [
   ['محمد', 'Mohammed'], ['أحمد', 'Ahmed'], ['خالد', 'Khalid'], ['سالم', 'Salem'], ['فهد', 'Fahad'],
@@ -75,8 +83,8 @@ export const DISTRICTS: Bilingual[] = [
 
 /** Named demo personas (fixed IDs, documented in the README). */
 export const PERSONAS = {
-  layla: '', omar: '', saleh: '', aminah: '', yousef: '', noor: '',
-} as Record<'layla' | 'omar' | 'saleh' | 'aminah' | 'yousef' | 'noor', string>;
+  layla: '', omar: '', saleh: '', aminah: '', yousef: '', noor: '', king: ROYAL_ID,
+} as Record<'layla' | 'omar' | 'saleh' | 'aminah' | 'yousef' | 'noor' | 'king', string>;
 
 let cache: SeedPerson[] | null = null;
 
@@ -97,7 +105,7 @@ export function population(): SeedPerson[] {
 
   const person = (p: Partial<SeedPerson> & Pick<SeedPerson, 'given_name' | 'family_name' | 'gender' | 'birth_date'>): SeedPerson => {
     const full: SeedPerson = {
-      national_id: nextId(), nationality: 'SRB', marital_status: 'single', address: address(),
+      national_id: nextId(), nationality: NATIONALITY_CODE, marital_status: 'single', address: address(),
       father_id: null, mother_id: null, spouse_id: null, status: 'alive', phone: phone(), ...p,
     };
     people.push(full);
@@ -142,6 +150,13 @@ export function population(): SeedPerson[] {
       });
     }
   }
+  // ---- The King: a citizen like any other, with the one exceptional national ID ----
+  // He is added last, so no other person's ID depends on him. His name comes from .env (KING_NAME).
+  person({
+    national_id: ROYAL_ID, given_name: kingName(), family_name: { ar: '', en: '' }, gender: 'M',
+    birth_date: '1969-04-23', address: { city: CITIES[0]!, district: DISTRICTS[0]!, street: '1 Royal Palace Rd' },
+  });
+
   cache = people;
   return people;
 }

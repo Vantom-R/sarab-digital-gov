@@ -40,6 +40,7 @@ import { asLang, type Lang } from '#shared/lang.ts';
 import { isValidNationalId } from '#shared/seed.ts';
 import { ID_SCHEMA } from '#shared/records.ts';
 import type { Bilingual } from '#shared/catalog.ts';
+import { amountText, COUNTRY } from '#shared/catalog.ts';
 import { daysLeft, iso, vehicleFields, vehicleView, VEHICLE_SCHEMA } from './vehicle.ts';
 
 /** How long the buyer has to answer. */
@@ -179,24 +180,24 @@ function contractText(x: { id: string; vehicle: ReturnType<typeof vehicleView>; 
   const arBy = x.by === 'self' ? 'المالك نفسه' : x.by.startsWith('delegate:') ? `المفوَّض ${onBehalf} نيابةً عن البائع` : `موظف مركز خدمة (${onBehalf}) بحضور البائع`;
   const enBy = x.by === 'self' ? 'the owner in person' : x.by.startsWith('delegate:') ? `delegate ${onBehalf}, acting for the seller` : `a service-centre employee (${onBehalf}), with the seller present`;
   return [
-    'عقد بيع مركبة — جمهورية سَراب',
+    `عقد بيع مركبة — ${COUNTRY.ar}`,
     `رقم العقد: ${x.id}`,
     `المركبة: ${v.make.ar} ${v.model.ar} ${v.year} — اللوحة ${v.plate}`,
     `اللون: ${v.color.ar} — نوع الهيكل: ${v.body_type.ar}`,
     `هوية البائع: ${x.seller}`,
     `هوية المشتري: ${x.buyer}`,
-    `السعر المتفق عليه: ${x.price} دينار سرابي`,
+    `السعر المتفق عليه: ${amountText(Number(x.price), 'ar')}`,
     `تاريخ العقد: ${x.date}`,
     `بدأ البيع: ${arBy}`,
     'يوقّع الطرفان هذا النص نفسه بمفتاحيهما الشخصيين، ولا تُنقل الملكية إلا بعد التحقق من التوقيعين. تبقى اللوحة كما هي.',
     '—',
-    'Vehicle sale contract — Republic of Sarab',
+    `Vehicle sale contract — ${COUNTRY.en}`,
     `Contract no.: ${x.id}`,
     `Vehicle: ${v.make.en} ${v.model.en} ${v.year} — plate ${v.plate}`,
     `Colour: ${v.color.en} — body type: ${v.body_type.en}`,
     `Seller national ID: ${x.seller}`,
     `Buyer national ID: ${x.buyer}`,
-    `Agreed price: ${x.price} Sarabi dinars`,
+    `Agreed price: ${amountText(Number(x.price), 'en')}`,
     `Contract date: ${x.date}`,
     `Sale started by: ${enBy}`,
     'Both parties sign this exact text with their own personal keys; ownership moves only once both signatures verify. The plate stays with the vehicle.',

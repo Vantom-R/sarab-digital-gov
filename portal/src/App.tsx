@@ -10,6 +10,7 @@ import { Citizen } from './pages/Citizen.tsx';
 import { Consent } from './pages/Consent.tsx';
 import { Bank } from './pages/Bank.tsx';
 import { Dealers, Dealer, DealerCallback } from './pages/Dealers.tsx';
+import { Decrees } from './pages/Decrees.tsx';
 import { BankCallback } from './pages/BankCallback.tsx';
 import { Admin } from './pages/Admin.tsx';
 import { Sign } from './pages/Sign.tsx';
@@ -94,6 +95,7 @@ function Header() {
           <li><NavLink to="/citizen">{t('navCitizen')}</NavLink></li>
           <li><NavLink to="/bank">{t('navBank')}</NavLink></li>
           <li><NavLink to="/dealers">{t('navDealers')}</NavLink></li>
+          <li><NavLink to="/decrees">{t('navDecrees')}</NavLink></li>
           <li><NavLink to="/counter">{t('navCounter')}</NavLink></li>
           <li><NavLink to="/registry">{t('navRegistry')}</NavLink></li>
           <li><NavLink to="/manage">{t('navManage')}</NavLink></li>
@@ -133,6 +135,8 @@ export function App() {
           <Route path="/dealers" element={<Dealers />} />
           <Route path="/dealers/:slug" element={<Dealer />} />
           <Route path="/dealers/:slug/callback" element={<DealerCallback />} />
+          {/* The royal decrees are public: everyone can read them and check a signature. */}
+          <Route path="/decrees" element={<Decrees />} />
           {/* Staff tools: employees, and the administrator (who has every staff permission). */}
           <Route path="/counter" element={<RequireRole roles={['employee', 'admin']}><Counter /></RequireRole>} />
           <Route path="/registry" element={<RequireRole roles={['employee', 'admin']}><Registry /></RequireRole>} />
@@ -159,6 +163,7 @@ export function App() {
           <a href="/api/jisr/docs" lang="en">Jisr</a>{' · '}
           <a href="/api/registry/docs" lang="en">Civil Registry</a>{' · '}
           <a href="/api/bank/docs" lang="en">Bank Al-Waha</a>{' · '}
+          <a href="/api/royal/docs" lang="en">Royal Court</a>{' · '}
           <a href="/api/dealer-sahara/docs" lang="en">Sahara Motors (dealership)</a>{' · '}
           <a href="/api/jisr/events" lang="en">Event-bus policy (JSON)</a>
         </p>

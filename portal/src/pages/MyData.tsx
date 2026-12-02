@@ -90,16 +90,17 @@ interface Health {
   vaccinations: { name: Bi; given_on: string }[];
 }
 export function HealthSection() {
-  const { t, b, fmtDate } = useI18n();
-  const list = (items: Bi[]) => (items.length ? items.map(b).join('، ') : t('none'));
+  const { t, b, fmtDate, list } = useI18n();
+  // Every list on this page is joined the way the current language writes lists (portal/src/lists.ts).
+  const listOf = (items: Bi[]) => (items.length ? list(items.map(b)) : t('none'));
   return (
     <OnDemandSection<Health> id="health-h" title="healthTitle" source="srcHealth" path="/api/identity/me/health" note="healthPrivacy">
       {(h) => (
         <>
           <dl className="facts">
             <div><dt>{t('bloodType')}</dt><dd dir="ltr">{h.blood_type}</dd></div>
-            <div><dt>{t('allergies')}</dt><dd>{list(h.allergies)}</dd></div>
-            <div><dt>{t('conditions')}</dt><dd>{list(h.chronic_conditions)}</dd></div>
+            <div><dt>{t('allergies')}</dt><dd>{listOf(h.allergies)}</dd></div>
+            <div><dt>{t('conditions')}</dt><dd>{listOf(h.chronic_conditions)}</dd></div>
             <div><dt>{t('clinic')}</dt><dd>{b(h.primary_clinic)}</dd></div>
             <div><dt>{t('organDonor')}</dt><dd>{h.organ_donor ? t('yes') : t('no')}</dd></div>
           </dl>
@@ -211,7 +212,7 @@ export function VehiclesTable({ vehicles, onRenew, onSell }: { vehicles: Vehicle
 }
 
 export function AssetsSection() {
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const announce = useAnnounce();
   const errorText = useErrorText();
   const navigate = useNavigate();
@@ -242,7 +243,7 @@ export function AssetsSection() {
           {a.properties.length === 0 ? <p>{t('noProperties')}</p> : (
             <ul className="plain-list">
               {a.properties.map((d) => (
-                <li key={d.deed_no}>{b(d.type)} — {b(d.district)}، {b(d.city)} — {t('areaShare', { area: d.area_m2, share: d.share_percent })} <span className="muted" dir="ltr">({d.deed_no})</span></li>
+                <li key={d.deed_no}>{b(d.type)} — {list([b(d.district), b(d.city)], 'plain')} — {t('areaShare', { area: d.area_m2, share: d.share_percent })} <span className="muted" dir="ltr">({d.deed_no})</span></li>
               ))}
             </ul>
           )}

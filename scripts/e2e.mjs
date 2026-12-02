@@ -197,7 +197,7 @@ check('account opened (or refreshed on re-run)', ['opened', 'already_customer'].
 const got = Object.keys(done.data?.received_claims ?? {}).sort().join();
 check('bank received ONLY the approved claims', got === 'address_city,age_over_18,employment_status,full_name,income_bracket,national_id', got);
 check('bank got age_over_18 = true, not a birth date', done.data?.received_claims?.age_over_18 === true && !('birth_date' in (done.data?.received_claims ?? {})));
-check('bank got an income BRACKET, never the exact salary', done.data?.received_claims?.income_bracket?.en === '10,000 – 20,000 SRD' && !('monthly_income' in (done.data?.received_claims ?? {})), done.data?.received_claims);
+check('bank got an income BRACKET, never the exact salary', done.data?.received_claims?.income_bracket?.en === '10,000 – 20,000 Crowns' && !('monthly_income' in (done.data?.received_claims ?? {})), done.data?.received_claims);
 const ins = done.data?.inspection ?? [];
 check('two independent proofs: PID signed by Mithaq, employment signed by Labor', ins.length === 2 && ins[0].issuer === 'mithaq' && ins[1].issuer === 'labor', ins.map((i) => i.issuer));
 check('SD-JWT kept the other claims hidden (8 of 12 PID, 2 of 4 employment)', ins[0]?.undisclosed_digests === 8 && ins[1]?.undisclosed_digests === 2, ins.map((i) => i.undisclosed_digests));
@@ -217,7 +217,7 @@ console.log('Phase 2 ministries (citizen self-service, each via Jisr)');
 const edu = await L.req('/api/identity/me/education');
 check('Education: Layla has a bachelor + master in Computer Science', edu.status === 200 && ['bachelor', 'master'].every((l) => edu.data.degrees.some((d) => d.level === l && d.field.en === 'Computer Science')), edu.data);
 const emp = await L.req('/api/identity/me/employment');
-check('Labor: Layla employed at Sarab Telecom, 14,500 SRD, social insurance on file', emp.status === 200 && emp.data.status === 'employed' && emp.data.employer?.name?.en === 'Sarab Telecom Company' && emp.data.monthly_income === 14500 && !!emp.data.social_insurance?.number, emp.data);
+check('Labor: Layla employed at Brennmark Telecom, 14,500 Crowns, social insurance on file', emp.status === 200 && emp.data.status === 'employed' && emp.data.employer?.name?.en === 'Brennmark Telecom Company' && emp.data.monthly_income === 14500 && !!emp.data.social_insurance?.number, emp.data);
 const hl = await L.req('/api/identity/me/health');
 check('Health: summary with blood type and vaccinations', hl.status === 200 && /^(A|B|AB|O)[+-]$/.test(hl.data.blood_type) && hl.data.vaccinations.length > 0, hl.data);
 const as = await L.req('/api/identity/me/assets');
@@ -574,7 +574,7 @@ const tag = RUN;
 const PHONE = '+999 50 555 0101';
 const person = (o = {}) => ({
   given_name: { ar: 'تجربة', en: `Test${tag}` }, family_name: { ar: 'المجنّس', en: 'Al-Mujannas' }, gender: 'F', birth_date: '1962-03-04',
-  city_index: 1, district_index: 2, street: '3 Harbour Rd', phone: PHONE, reason: 'naturalization', reference: `DEC-${tag}`, ...o,
+  city_index: 1, district_index: 2, street: '3 Harbour Rd', phone: PHONE, reason: 'missing-record', reference: `REF-${tag}`, ...o,
   ...(o.given_name ? { given_name: { ar: `${o.given_name.ar} ${tag}`, en: o.given_name.en } } : { given_name: { ar: `تجربة ${tag}`, en: `Test${tag}` } }),
 });
 check('anonymous cannot register people', (await new Browser().req('/api/identity/registry/persons', { body: person() })).status === 401);
@@ -586,7 +586,7 @@ check('a family link to a non-existent person is refused', ghostParent.status ==
 // 1) The mother (registered by the admin).
 const rm = await A.req('/api/identity/registry/persons', { body: person() });
 const momId = rm.data?.person?.national_id;
-check('admin registers a naturalised adult: the Civil Registry issues a valid national ID', rm.status === 201 && /^1\d{9}$/.test(momId ?? ''), rm.data);
+check('admin registers an adult who was missing from the register: a valid national ID is issued', rm.status === 201 && /^1\d{9}$/.test(momId ?? ''), rm.data);
 check('…the registrar is told only that the code was sent by Telegram (no code; tests get test_code)', rm.data?.activation?.sent === true && rm.data.activation.sent_via === 'telegram' && Object.keys(rm.data.activation).sort().join() === 'expires_at,sent,sent_via,test_code,test_message', rm.data?.activation);
 const momCode = rm.data?.activation?.test_code;
 const momMsg = rm.data?.activation?.test_message ?? '';
@@ -766,7 +766,7 @@ check('the citizen is told about the divorce', await waitInbox(M, (n) => n.type 
 const ed = (path, o) => mg(`/education/persons/${momId}${path}`, o);
 const deg = { level: 'bachelor', institution_index: 0, major_index: 1, graduation_year: 1985, grade_index: 0 };
 const d1 = await ed('/degrees', { body: deg });
-check('Education: add a degree', d1.status === 200 && d1.data.degrees.some((d) => d.level === 'bachelor' && d.graduation_year === 1985 && d.institution.en === 'Sarab National University'), d1.data);
+check('Education: add a degree', d1.status === 200 && d1.data.degrees.some((d) => d.level === 'bachelor' && d.graduation_year === 1985 && d.institution.en === 'Brennmark National University'), d1.data);
 check('Education: the same degree twice is refused', (await ed('/degrees', { body: deg })).data?.error === 'duplicate_degree');
 check('Education: a graduation year before she was 14 is refused', problem(await ed('/degrees', { body: { ...deg, graduation_year: 1970 } })) === 'too_young');
 check('Education: a graduation year in the future is refused', problem(await ed('/degrees', { body: { ...deg, graduation_year: 2099 } })) === 'in_future');
@@ -789,7 +789,7 @@ const lb = (path, o) => mg(`/labor/persons/${momId}${path}`, o);
 const job = { employer_index: 0, job_title_index: 1, monthly_salary: 12000, start_date: '2020-01-15', end_date: null };
 check('Labor: a new citizen starts with no employment record', (await lb('')).data?.current === null);
 const j1 = await lb('/jobs', { body: job });
-check('Labor: add a current job → status employed, salary is the income', j1.data?.current?.status === 'employed' && j1.data.current.monthly_income === 12000 && j1.data.current.employer.name.en === 'Sarab Telecom Company' && j1.data.current.income_source.en === 'Salary', j1.data);
+check('Labor: add a current job → status employed, salary is the income', j1.data?.current?.status === 'employed' && j1.data.current.monthly_income === 12000 && j1.data.current.employer.name.en === 'Brennmark Telecom Company' && j1.data.current.income_source.en === 'Salary', j1.data);
 check('Labor: a social-insurance number is created', /^SI-\d{7}$/.test(j1.data?.social_insurance?.number ?? ''));
 check('Labor: an overlapping job is refused', problem(await lb('/jobs', { body: { ...job, start_date: '2021-01-01' } })) === 'overlaps');
 check('Labor: an end date before the start is refused', problem(await lb('/jobs', { body: { ...job, start_date: '2010-01-01', end_date: '2009-01-01' } })) === 'before_start');
@@ -798,7 +798,7 @@ check('Labor: a job started before age 15 is refused', problem(await lb('/jobs',
 check('Labor: a zero salary is refused', (await lb('/jobs', { body: { ...job, monthly_salary: 0 } })).status === 400);
 check('Labor: a past job is added to the history', (await lb('/jobs', { body: { ...job, employer_index: 2, job_title_index: 6, start_date: '2000-01-01', end_date: '2019-12-31', monthly_salary: 8000 } })).data?.jobs?.length === 2);
 const empNow = (await M.req('/api/identity/me/employment')).data;
-check('the citizen’s employment (what her income proof is built from) shows the new job', empNow?.status === 'employed' && empNow.employer?.name?.en === 'Sarab Telecom Company' && empNow.monthly_income === 12000, empNow);
+check('the citizen’s employment (what her income proof is built from) shows the new job', empNow?.status === 'employed' && empNow.employer?.name?.en === 'Brennmark Telecom Company' && empNow.monthly_income === 12000, empNow);
 check('the citizen is told her employment changed and that banks will see it', await waitInbox(M, (n) => n.type === 'labor.employment.changed' && /bank/.test(n.body.en)));
 const curJob = j1.data?.jobs?.[0]?.id;
 const j2 = await lb(`/jobs/${curJob}`, { method: 'PUT', body: { ...job, end_date: '2025-06-30' } });
@@ -888,7 +888,7 @@ console.log('Selling a vehicle: offer → both signatures → ownership moves (a
   const contract = offer.data?.contract ?? '';
   check('sale: the contract names the vehicle, both national IDs, the price and the date — in both languages',
     contract.includes(plateA) && contract.includes('Hyundai Sonata 2023') && contract.includes('هيونداي سوناتا')
-    && contract.includes(momId) && contract.includes(sonId) && contract.includes('85000')
+    && contract.includes(momId) && contract.includes(sonId) && contract.includes('85,000 تاج') && contract.includes('85,000 Crowns')
     && contract.includes(new Date().toISOString().slice(0, 10)) && contract.includes('عقد بيع مركبة') && contract.includes('Vehicle sale contract'),
     contract.slice(0, 200));
   check('sale: the contract hash in the offer is the hash of that exact text', offer.data?.contract_sha256 === createHash('sha256').update(contract).digest('hex'));
@@ -897,7 +897,7 @@ console.log('Selling a vehicle: offer → both signatures → ownership moves (a
     buying?.buying?.length === 1 && buying.buying[0].id === saleId && buying.buying[0].seller_name?.en?.includes(`Test${tag}`)
     && buying.buying[0].price === 85_000 && buying.buying[0].contract === contract && buying.buying[0].vehicle?.make.en === 'Hyundai',
     buying?.buying);
-  check('sale: the buyer is told in his inbox', await waitInbox(SON, (n) => n.type === 'property.vehicle.sale.offered' && n.body.en.includes('85000')));
+  check('sale: the buyer is told in his inbox', await waitInbox(SON, (n) => n.type === 'property.vehicle.sale.offered' && n.body.en.includes('85,000 Crowns')));
   check('sale: an offer is for ONE buyer: nobody else can accept it', (await L.req(`/api/identity/me/vehicle-sales/${saleId}/accept`, { body: {} })).status === 404);
   check('sale: the same vehicle cannot be offered twice at once', (await sell(M, plateA, { buyer_id: wifeId, price: 90_000 })).data?.error === 'sale_in_progress');
   check('sale: while an offer is open the Authority cannot transfer the vehicle either',
@@ -922,7 +922,7 @@ console.log('Selling a vehicle: offer → both signatures → ownership moves (a
   check('sale: both sides see the signed contract in their documents', !!sellerDoc && !!buyerDoc && sellerDoc.doc_sha256 === buyerDoc.doc_sha256, { sellerDoc: !!sellerDoc, buyerDoc: !!buyerDoc });
   const vrf = await anon.req('/api/identity/signatures/verify', { body: { jws: buyerDoc?.jws, content: contract } });
   check('sale: the buyer’s signature verifies against the contract text, for anyone', vrf.data?.valid === true && vrf.data.content_matches === true && vrf.data.payload?.signer === sonId && vrf.data.payload?.role === 'buyer', vrf.data);
-  const vrfBad = await anon.req('/api/identity/signatures/verify', { body: { jws: buyerDoc?.jws, content: contract.replace('85000', '8500') } });
+  const vrfBad = await anon.req('/api/identity/signatures/verify', { body: { jws: buyerDoc?.jws, content: contract.replaceAll('85,000', '8,500') } });
   check('sale: the same signature does NOT verify against a contract with another price', vrfBad.data?.content_matches === false && vrfBad.data.reason === 'document_changed', vrfBad.data);
   // The audit chain: the Authority's own checks are in the people's own access logs.
   check('sale: the buyer’s access log shows the "over 18" proof the Authority asked Mithaq for',
@@ -938,7 +938,7 @@ console.log('Selling a vehicle: offer → both signatures → ownership moves (a
     soldFeed = ((await anon.req(`/api/identity/test/feed?after=${feedBefore}`)).data?.messages ?? []).find((x) => x.type === 'property.vehicle.sold');
   }
   check('sale: the news feed says a vehicle was sold, in the language of the person who acted, with no emoji',
-    !!soldFeed && soldFeed.text.startsWith('<b>خبر حكومي</b>\n') && /هيونداي سوناتا/.test(soldFeed.text) && /85000/.test(soldFeed.text) && !EMOJI.test(soldFeed.text), soldFeed?.text);
+    !!soldFeed && soldFeed.text.startsWith('<b>خبر حكومي</b>\n') && /هيونداي سوناتا/.test(soldFeed.text) && /85,000 تاج/.test(soldFeed.text) && !EMOJI.test(soldFeed.text), soldFeed?.text);
 
   // ---- decline ----
   const offer2 = await sell(M, plateB, { buyer_id: sonId, price: 120_000 });
@@ -1030,7 +1030,8 @@ check('Jisr audit: Health read the new address for care assignment', !!(await au
 // --- Permissions and the staff token ---
 check('a records path outside the five ministries is not found', (await mg(`/bank/persons/${momId}`)).status === 404);
 check('a person who does not exist cannot get records', (await mg(`/education/persons/${GHOST}/degrees`, { body: deg })).data?.error === 'person_not_found');
-check('every record-maintenance exchange in the audit names an employee', ((await A.req('/api/jisr/audit?limit=500')).data?.entries ?? []).filter((e) => e.purpose === 'record-maintenance').every((e) => /^employee:/.test(e.on_behalf_of ?? '')));
+check('every record-maintenance exchange that was ALLOWED names an employee (a refused attempt names nobody)',
+  ((await A.req('/api/jisr/audit?limit=500')).data?.entries ?? []).filter((e) => e.purpose === 'record-maintenance' && e.decision === 'allow').every((e) => /^employee:/.test(e.on_behalf_of ?? '')));
 
 // ---------------- Buying a NEW car from a dealership, paid from the citizen's own bank account ----------------
 // All of it with test people (deleted at the end of the run): the mother opens an account, is refused for
@@ -1177,7 +1178,7 @@ console.log('Dealerships, payments and personal loans');
   const payView = (await banking(M)).payment_requests.find((p) => p.id === payId);
   check('buying: she is shown exactly what she is authorising (payee, amount, and the text she will sign)',
     payView?.status === 'pending' && payView.amount === cheapest.price && /أمر دفع/.test(payView.contract) && /Payment authorisation/.test(payView.contract)
-    && payView.contract.includes(String(cheapest.price)) && payView.contract.includes(momId), payView?.contract?.slice(0, 120));
+    && payView.contract.includes(`${cheapest.price.toLocaleString('en-US')} تاج`) && payView.contract.includes(momId), payView?.contract?.slice(0, 120));
   // Approved TWICE at the same moment (a double-tap, or an attacker replaying the request): one
   // conditional debit decides it, so exactly one can win and the money can only move once.
   const both = await Promise.all([M.req(`/api/identity/me/payments/${payId}/approve`, { body: {} }), M.req(`/api/identity/me/payments/${payId}/approve`, { body: {} })]);
@@ -1276,6 +1277,144 @@ console.log('Dealerships, payments and personal loans');
   check('…and the bank page of her browser shows the same balance',
     (await L.req('/api/bank/me')).data?.account?.balance === 38_000 || (await L.req('/api/bank/me')).data?.customer === null);
 }
+
+console.log('The King (his own affairs only)');
+{
+  const KING = '1111111111';
+  const K = new Browser();
+  check('the royal national ID does not pass the Luhn check digit (the one documented exception)',
+    (() => { let sum = 0; for (let i = 0; i < 9; i++) { let d = Number(KING[8 - i]); if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; } sum += d; } return String((10 - (sum % 10)) % 10) !== KING[9]; })());
+  const kLogin = await K.req('/api/identity/auth/password', { body: { username: KING, password: DEMO_PASSWORD } });
+  check('the King signs in with a password and then a one-time code — there is no password-only path',
+    kLogin.status === 200 && !!kLogin.data?.otp_challenge_id && !K.jar.has('sarab_session'), kLogin.data?.method);
+  const kSession = await K.req('/api/identity/auth/otp', { body: { otp_challenge_id: kLogin.data.otp_challenge_id, code: kLogin.data.test_code } });
+  check('…and his session says both factors were used', kSession.status === 200 && kSession.data?.session?.amr?.join() === 'pwd,otp' && kSession.data.session.sub === KING, kSession.data?.session);
+  const kingName = kSession.data?.session?.name;
+  check('his display name comes from the register (KING_NAME in .env), not from code', !!kingName?.ar && !!kingName?.en, kingName);
+
+  // ---- the Royal Treasury ----
+  const kbank = async () => (await K.req('/api/identity/me/banking')).data;
+  const treasury = await kbank();
+  check('the Royal Treasury: unlimited, with a running total of what it has spent',
+    treasury?.account?.unlimited === true && treasury.account.balance === 0 && typeof treasury.account.total_spent === 'number', treasury?.account);
+  const spentBefore = treasury.account.total_spent;
+
+  // ---- he buys the most expensive car in the kingdom, with no balance and no loan ----
+  const qasr = (await K.req('/api/dealer-qasr/showroom')).data;
+  const exotic = [...qasr.cars].sort((a, b) => b.price - a.price)[0];
+  check('the luxury showroom has cars no citizen in the demo could pay for outright', exotic.price > 1_000_000, { car: exotic?.model?.en, price: exotic?.price });
+  const stockBefore = exotic.quantity;
+  const kBuy = await K.req('/api/dealer-qasr/purchases', { body: { sku: exotic.sku } });
+  const kReqId = String(kBuy.data?.redirect ?? '').split('/').pop();
+  const kConsent = (await K.req(`/api/consent/requests/${kReqId}/approve`, { method: 'POST', body: {} })).data;
+  const kDone = await K.req('/api/dealer-qasr/purchases/complete', { body: { request_id: kReqId, consent_id: kConsent?.consent_id } });
+  const kPay = kDone.data?.payment?.payment_id;
+  check('the dealership asks the King for the same data as anyone else, and asks his bank for the price',
+    kDone.data?.purchase?.status === 'payment_pending' && kDone.data.payment?.amount === exotic.price, kDone.data?.purchase?.status);
+  const kApprove = await K.req(`/api/identity/me/payments/${kPay}/approve`, { body: {} });
+  check('the payment always succeeds from the Royal Treasury: no balance check, no loan needed',
+    kApprove.status === 200 && kApprove.data?.payment?.status === 'paid', kApprove.data?.error ?? kApprove.data?.payment?.status);
+  const afterBuy = await kbank();
+  check('…and it is recorded like any other payment, and added to the total spent',
+    afterBuy.account.total_spent === spentBefore + exotic.price && afterBuy.account.unlimited === true
+    && afterBuy.transactions.some((x) => x.kind === 'purchase' && x.amount === exotic.price && x.direction === 'out'),
+    { total_spent: afterBuy.account.total_spent, expected: spentBefore + exotic.price });
+  let kReg = (await K.req('/api/dealer-qasr/purchases/mine/check', { method: 'POST', body: {} })).data?.purchase;
+  for (let i = 0; i < 20 && kReg?.status !== 'registered'; i++) { await sleep(400); kReg = (await K.req('/api/dealer-qasr/purchases/mine/check', { method: 'POST', body: {} })).data?.purchase; }
+  check('the Authority registers the car to the King as its first owner, against the bank’s receipt',
+    kReg?.status === 'registered' && /^[؀-ۿ]/.test(kReg.plate ?? ''), kReg?.status);
+  const stockAfter = ((await K.req('/api/dealer-qasr/showroom')).data.cars.find((c) => c.sku === exotic.sku) ?? {}).quantity;
+  check('a royal order is built to order: no showroom stock is used up', stockAfter === stockBefore, { before: stockBefore, after: stockAfter });
+
+  // ---- limits on a citizen's own services do not block him ----
+  const kLoan1 = await K.req('/api/identity/me/loans', { body: { amount: 1_000_000, term_months: 60 } });
+  check('a loan far above every income bracket is approved for the King, on the Treasury, with no income proof',
+    kLoan1.status === 201 && kLoan1.data?.loan?.status === 'offered' && kLoan1.data.loan.amount === 1_000_000
+    && kLoan1.data.loan.employed === null && kLoan1.data.loan.income_bracket === null, kLoan1.data?.loan?.reason);
+  check('…and the bank asked the Ministry of Labor nothing about him for it',
+    !(await auditMine(K)).some((e) => e.client === 'bank-alwaha' && e.target === 'labor'),
+    (await auditMine(K)).filter((e) => e.client === 'bank-alwaha').map((e) => `${e.target}${e.path}`));
+  const kLoan2 = await K.req('/api/identity/me/loans', { body: { amount: 20_000, term_months: 12 } });
+  check('"one loan at a time" does not block him either (it protects a customer, it is not a law)',
+    kLoan2.status === 201 && kLoan2.data?.loan?.status === 'offered', kLoan2.data?.error ?? kLoan2.data?.loan?.status);
+  for (const l of [kLoan1.data?.loan?.id, kLoan2.data?.loan?.id]) if (l) await K.req(`/api/identity/me/loans/${l}/decline`, { body: {} });
+
+  // ---- and he is a citizen everywhere else: no extra access to anyone ----
+  const otherId = PERSONA.layla;
+  check('the King cannot read another citizen’s record, balance or anything else',
+    (await K.req(`/api/identity/records/persons/${otherId}`)).status >= 400
+    && (await K.req(`/api/identity/counter/sessions`, { body: { national_id: otherId } })).status >= 400
+    && (await K.req('/api/identity/staff/me')).status >= 400
+    && (await K.req('/api/jisr/audit?limit=5')).status >= 400);
+  check('…and his own reads are audited like anyone’s, with his own ID as the subject',
+    (await auditMine(K)).every((e) => !e.subject || e.subject === KING) && (await auditMine(K)).some((e) => e.target === 'bank-alwaha' && e.purpose === 'citizen-self-service'));
+
+  // ---- royal decrees ----
+  const decree = (body) => K.req('/api/identity/me/decrees', { body });
+  const general = await decree({ title: { ar: `أمر تجربة ${RUN}`, en: `Test decree ${RUN}` }, body: { ar: `نص الأمر ${RUN}`, en: `The text of the decree ${RUN}` } });
+  const dNumber = general.data?.decree?.number;
+  check('the King issues a decree; the Royal Court signs it with the Court’s key and publishes it',
+    general.status === 201 && /^RD-\d{4}-\d{4}$/.test(dNumber ?? '') && general.data.decree.signed_by === 'royal-court'
+    && general.data.decree.signature.split('.').length === 3, general.data?.decree?.number ?? general.data);
+  const published = (await anon.req('/api/royal/decrees')).data;
+  check('anyone (signed in or not) can read every decree, its text, its signature and the Court’s key',
+    (published?.decrees ?? []).some((d) => d.number === dNumber) && published.key?.member === 'royal-court' && !!published.key.public_jwk?.x, published?.key?.kid);
+  const mine = published.decrees.find((d) => d.number === dNumber);
+  const good = await anon.req('/api/royal/verify', { body: { signature: mine.signature, document: mine.document } });
+  check('anyone can verify a decree: valid, published, and the text matches what was signed',
+    good.data?.valid === true && good.data.matches_published === true && good.data.document_matches === true, good.data);
+  const altered = await anon.req('/api/royal/verify', { body: { signature: mine.signature, document: `${mine.document} (changed)` } });
+  check('an ALTERED decree is caught: the signature still verifies, the text no longer matches',
+    altered.data?.valid === true && altered.data.document_matches === false, altered.data);
+  const [h, p] = mine.signature.split('.');
+  const forgedPayload = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, 'base64url').toString()), number: 'RD-1999-0001' })).toString('base64url');
+  const forged = await anon.req('/api/royal/verify', { body: { signature: `${h}.${forgedPayload}.${mine.signature.split('.')[2]}` } });
+  check('a FORGED decree is refused: its signature does not verify against the Royal Court’s key', forged.data?.valid === false, forged.data);
+  check('nobody but the King can issue a decree — not a citizen, not the administrator, not anonymously',
+    (await S.req('/api/identity/me/decrees', { body: { title: { ar: 'س', en: 'x' }, body: { ar: 'س', en: 'x' } } })).status === 403
+    && (await A.req('/api/identity/me/decrees', { body: { title: { ar: 'س', en: 'x' }, body: { ar: 'س', en: 'x' } } })).status >= 400
+    && (await anon.req('/api/identity/me/decrees', { body: { title: { ar: 'س', en: 'x' }, body: { ar: 'س', en: 'x' } } })).status === 401);
+  check('the decree is in the King’s inbox and on the bus (the news feed has it in his language)',
+    await waitInbox(K, (n) => n.type === 'royal.decree.published' && n.body.ar.includes(dNumber)));
+
+  // ---- naturalisation by royal decree ----
+  const nat = async (o = {}) => A.req('/api/identity/registry/persons', {
+    body: {
+      given_name: { ar: `مجنّس ${RUN}`, en: `Natz${RUN}` }, family_name: { ar: 'الملكي', en: 'Al-Malaki' },
+      gender: 'M', birth_date: '1979-08-08', city_index: 0, district_index: 1, street: '5 Decree Rd',
+      phone: '+999 50 555 0199', reason: 'naturalization', ...o,
+    },
+  });
+  const noDecree = await nat();
+  check('naturalisation with no decree number is refused', noDecree.status === 422 && noDecree.data?.details?.problems?.[0]?.code === 'decree_required', noDecree.data);
+  const unknown = await nat({ decree_number: 'RD-1999-0001' });
+  check('…and so is a decree number that does not exist', unknown.status === 422 && JSON.stringify(unknown.data).includes('decree_not_found'), unknown.data);
+  const wrongKind = await nat({ decree_number: dNumber });
+  check('…and a decree that is not a naturalisation decree', wrongKind.status === 422 && JSON.stringify(wrongKind.data).includes('decree_not_naturalisation'), wrongKind.data);
+  const natDecree = await decree({
+    kind: 'naturalisation', title: { ar: `تجنيس ${RUN}`, en: `Naturalisation ${RUN}` },
+    body: { ar: `يُمنح الشخص المذكور الجنسية ${RUN}`, en: `The person named is granted citizenship ${RUN}` },
+    subject_name: { ar: `مجنّس ${RUN} الملكي`, en: `Natz${RUN} Al-Malaki` },
+  });
+  const natNo = natDecree.data?.decree?.number;
+  check('the King issues a naturalisation decree naming the person', natDecree.status === 201 && !!natDecree.data.decree.subject_name?.en, natDecree.data?.decree?.subject_name);
+  const otherPerson = await nat({ decree_number: natNo, given_name: { ar: `آخر ${RUN}`, en: `Other${RUN}` } });
+  check('a decree naming one person cannot naturalise another', otherPerson.status === 422 && JSON.stringify(otherPerson.data).includes('decree_names_someone_else'), otherPerson.data);
+  const natOk = await nat({ decree_number: natNo });
+  const natId = natOk.data?.person?.national_id;
+  check('with a valid royal decree naming them, the registrar naturalises the person and a national ID is issued',
+    natOk.status === 201 && /^1\d{9}$/.test(natId ?? ''), natOk.data?.details ?? natOk.status);
+  // The same decree, the same person it names, a second time (a different birth date, so the
+  // possible-duplicate check does not answer first): the decree itself is spent.
+  const reuse = await nat({ decree_number: natNo, birth_date: '1981-01-01' });
+  check('…and that decree cannot be used a second time', reuse.status === 409 && reuse.data?.error === 'decree_already_used', reuse.data);
+  check('the Civil Registry read the decree from the Royal Court through Jisr (purpose decree-check)',
+    (await auditMine(K)).some((e) => e.client === 'mithaq' && e.target === 'royal-court' && e.purpose === 'royal-decree')
+    && (await A.req('/api/jisr/audit?limit=200')).data.entries.some((e) => e.client === 'civil-registry' && e.target === 'royal-court' && e.purpose === 'decree-check'));
+  check('"citizen missing from the register" still needs no decree',
+    (await nat({ reason: 'missing-record', given_name: { ar: `غائب ${RUN}`, en: `Missing${RUN}` }, birth_date: '1975-05-05' })).status === 201);
+}
+
 }
 
 console.log('No destructive endpoints exposed');
@@ -1500,7 +1639,7 @@ check('feed: a new job names the employer and title', !!fFind('labor.employment.
 check('feed: delegation granted and revoked', !!fFind('mithaq.delegation.granted', (t) => t.includes('منح تفويض')) && !!fFind('mithaq.delegation.revoked'));
 check('feed: a payment requested, paid and refused — the payee and the amount, never a balance',
   !!fFind('bank.payment.requested', (t) => t.includes('طلب دفع من حساب بنكي') && /طريق الحرير/.test(t))
-  && !!fFind('bank.payment.completed', (t) => /دينار سرابي/.test(t)) && !!fFind('bank.payment.refused', (t) => t.includes('الرصيد لا يكفي'))
+  && !!fFind('bank.payment.completed', (t) => /تاج/.test(t)) && !!fFind('bank.payment.refused', (t) => t.includes('الرصيد لا يكفي'))
   && !fm.some((m) => m.type.startsWith('bank.') && /الرصيد: \d/.test(m.text)),
   [fFind('bank.payment.requested')?.text, fFind('bank.payment.refused')?.text]);
 check('feed: a loan approved, declined and paid in — with the bracket, never a salary',
@@ -1510,7 +1649,7 @@ check('feed: a new car registered to its first owner names the dealership and th
   !!fFind('property.vehicle.first_registered', (t) => t.includes('المعرض') && t.includes('رخصة السير سارية حتى')), fFind('property.vehicle.first_registered')?.text);
 // No message may contain anything that looks like a one-time code: national IDs, dates and prices
 // (a sale message says what the car cost) are the only long numbers allowed.
-const noCodes = (text) => !/\b\d{6,8}\b(?!\))/.test(text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, '').replace(/\d+ (?:دينار سرابي|Sarabi dinars)/g, ''));
+const noCodes = (text) => !/\b\d{6,8}\b(?!\))/.test(text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, '').replace(/[\d,]+ (?:تاج|Crowns?)/g, ''));
 check('feed: no health details, codes or counter steps', !fm.some((m) => ['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action'].includes(m.type)) && !fm.some((m) => !noCodes(m.text)),
   fm.filter((m) => !noCodes(m.text)).map((m) => m.text.slice(0, 120)));
 

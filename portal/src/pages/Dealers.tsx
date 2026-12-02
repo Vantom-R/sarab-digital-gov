@@ -28,7 +28,7 @@ const money = (t: (k: Key, v?: Record<string, string | number>) => string, n: nu
 // ---------------- The list of companies ----------------
 
 export function Dealers() {
-  const { t, b } = useI18n();
+  const { t, b, list } = useI18n();
   const errorText = useErrorText();
   const [rooms, setRooms] = useState<Showroom[] | null>(null);
   const [errors, setErrors] = useState<ErrorItem[]>([]);
@@ -68,7 +68,7 @@ export function Dealers() {
                 <p>{b(r.dealer.about)}</p>
                 <dl className="facts">
                   <div><dt>{t('dl_city')}</dt><dd>{b(r.dealer.city)}</dd></div>
-                  <div><dt>{t('dl_makes')}</dt><dd>{makes.map((m) => b(m)).join('، ')}</dd></div>
+                  <div><dt>{t('dl_makes')}</dt><dd>{list(makes.map((m) => b(m)))}</dd></div>
                   <div><dt>{t('dl_colStock')}</dt><dd>{t('dl_carsCount', { n: r.cars.length })} — {t('dl_fromPrice', { amount: money(t, from) })}</dd></div>
                 </dl>
                 <p><Link className="btn btn-secondary" to={`/dealers/${r.dealer.slug}`}>{t('dl_openShowroom')}</Link></p>

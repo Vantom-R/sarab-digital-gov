@@ -1,0 +1,501 @@
+{
+ "GET /api/royal/decrees": {
+  "200": {
+   "properties": {
+    "decrees": {
+     "items": {
+      "properties": {
+       "body": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "document": {
+        "type": "string"
+       },
+       "document_sha256": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string"
+       },
+       "number": {
+        "type": "string"
+       },
+       "published_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "signature": {
+        "type": "string"
+       },
+       "signed_by": {
+        "type": "string"
+       },
+       "signed_kid": {
+        "type": "string"
+       },
+       "subject_name": {
+        "type": "null"
+       },
+       "title": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "body",
+       "document",
+       "document_sha256",
+       "kind",
+       "number",
+       "published_at",
+       "signature",
+       "signed_by",
+       "signed_kid",
+       "subject_name",
+       "title"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "key": {
+     "properties": {
+      "kid": {
+       "type": "string"
+      },
+      "member": {
+       "type": "string"
+      },
+      "public_jwk": {
+       "properties": {
+        "alg": {
+         "type": "string"
+        },
+        "crv": {
+         "type": "string"
+        },
+        "kid": {
+         "type": "string"
+        },
+        "kty": {
+         "type": "string"
+        },
+        "use": {
+         "type": "string"
+        },
+        "x": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "alg",
+        "crv",
+        "kid",
+        "kty",
+        "use",
+        "x"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "kid",
+      "member",
+      "public_jwk"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "decrees",
+    "key"
+   ],
+   "type": "object"
+  }
+ },
+ "GET /healthz": {
+  "200": {
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok"
+   ],
+   "type": "object"
+  }
+ },
+ "GET /x/decrees/:number": {
+  "200": {
+   "properties": {
+    "decree": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document": {
+       "type": "string"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "signature": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": "string"
+      },
+      "signed_kid": {
+       "type": "string"
+      },
+      "subject_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document",
+      "document_sha256",
+      "kind",
+      "number",
+      "published_at",
+      "signature",
+      "signed_by",
+      "signed_kid",
+      "subject_name",
+      "title"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "decree"
+   ],
+   "type": "object"
+  },
+  "404": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/royal/verify": {
+  "200": {
+   "properties": {
+    "document_matches": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "matches_published": {
+     "type": "boolean"
+    },
+    "number": {
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "payload": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "iat": {
+       "type": "integer"
+      },
+      "iss": {
+       "type": "string"
+      },
+      "issued_by": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "sub": {
+       "type": "string"
+      },
+      "subject_name": {
+       "type": "null"
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document_sha256",
+      "iat",
+      "iss",
+      "issued_by",
+      "kind",
+      "number",
+      "published_at",
+      "sub",
+      "subject_name",
+      "title"
+     ],
+     "type": [
+      "null",
+      "object"
+     ]
+    },
+    "reason": {
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "signed_by": {
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "signed_kid": {
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "valid": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "document_matches",
+    "matches_published",
+    "number",
+    "payload",
+    "reason",
+    "signed_by",
+    "signed_kid",
+    "valid"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/decrees": {
+  "201": {
+   "properties": {
+    "decree": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document": {
+       "type": "string"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "signature": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": "string"
+      },
+      "signed_kid": {
+       "type": "string"
+      },
+      "subject_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document",
+      "document_sha256",
+      "kind",
+      "number",
+      "published_at",
+      "signature",
+      "signed_by",
+      "signed_kid",
+      "subject_name",
+      "title"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "decree"
+   ],
+   "type": "object"
+  }
+ }
+}

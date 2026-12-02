@@ -9,7 +9,7 @@ const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
 // Every car dealership runs the same service under its own prefix (/api/dealer-<slug>/…), so one of
 // them stands for all of them in the public spec; the coverage report below checks each one.
 const DEALERS = ['sahara', 'rayyan', 'nakheel', 'faris', 'mayadeen', 'qasr', 'harir'].map((d) => `dealer-${d}`);
-const PUBLIC = ['identity', 'consent', 'jisr', 'bank', DEALERS[0]];
+const PUBLIC = ['identity', 'consent', 'jisr', 'bank', 'royal', DEALERS[0]];
 const ALL = [...PUBLIC, 'registry', 'education', 'health', 'labor', 'property', ...DEALERS.slice(1)];
 const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
 
@@ -50,10 +50,10 @@ if (missing.length) console.log(`without a documented success response:\n  ${mis
 const out = {
   openapi: '3.1.0',
   info: {
-    title: 'Republic of Sarab — public API',
+    title: 'Kingdom of Brennmark — public API',
     version: '1.0.0',
     description: [
-      'Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency) and Bank Al-Waha, for the web portal and native apps.',
+      'Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency), Bank Al-Waha and the Royal Court (royal decrees), for the web portal and native apps.',
       '',
       '**Versioning.** Call `/api/v1/<service>/…`. Within v1 changes are additive only (new routes, new optional fields); a breaking change gets `/api/v2` while v1 keeps working. Every response carries `API-Version: 1`.',
       '',

@@ -879,6 +879,12 @@
       "opened_at": {
        "format": "date-time",
        "type": "string"
+      },
+      "total_spent": {
+       "type": "integer"
+      },
+      "unlimited": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -886,7 +892,9 @@
       "balance",
       "currency",
       "holder_name",
-      "opened_at"
+      "opened_at",
+      "total_spent",
+      "unlimited"
      ],
      "type": "object"
     },
@@ -2150,6 +2158,97 @@
      "format": "date-time",
      "type": "string"
     },
+    "decree": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document": {
+       "type": "string"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "signature": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": "string"
+      },
+      "signed_kid": {
+       "type": "string"
+      },
+      "subject_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document",
+      "document_sha256",
+      "kind",
+      "number",
+      "published_at",
+      "signature",
+      "signed_by",
+      "signed_kid",
+      "subject_name",
+      "title"
+     ],
+     "type": "object"
+    },
     "degrees": {
      "items": {
       "properties": {
@@ -2735,10 +2834,16 @@
       },
       "disbursed_at": {
        "format": "date-time",
-       "type": "string"
+       "type": [
+        "null",
+        "string"
+       ]
       },
       "employed": {
-       "type": "boolean"
+       "type": [
+        "boolean",
+        "null"
+       ]
       },
       "expires_at": {
        "format": "date-time",
@@ -2760,7 +2865,10 @@
         "ar",
         "en"
        ],
-       "type": "object"
+       "type": [
+        "null",
+        "object"
+       ]
       },
       "max_amount": {
        "type": "integer"
@@ -4732,6 +4840,97 @@
     "decided_at": {
      "type": "null"
     },
+    "decree": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document": {
+       "type": "string"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "signature": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": "string"
+      },
+      "signed_kid": {
+       "type": "string"
+      },
+      "subject_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document",
+      "document_sha256",
+      "kind",
+      "number",
+      "published_at",
+      "signature",
+      "signed_by",
+      "signed_kid",
+      "subject_name",
+      "title"
+     ],
+     "type": "object"
+    },
     "degrees": {
      "items": {
       "properties": {
@@ -5699,6 +5898,9 @@
       },
       "days_left": {
        "type": "integer"
+      },
+      "decree_number": {
+       "type": "string"
       },
       "national_ids": {
        "items": {

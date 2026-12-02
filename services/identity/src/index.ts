@@ -17,6 +17,7 @@ import { issueSession, requireSession, readSession, setSessionCookie, SESSION_CO
 import { issueSdJwt, presentSdJwt } from '#shared/sdjwt.ts';
 import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
 import { ageOn, population, isValidNationalId, PERSONAS } from '#shared/seed.ts';
+import { ROYAL_ID, isRoyal } from '#shared/royal.ts';
 import { readCivilRecord, fullName, claimsFromRecord, citizenKey, publicKeyByKid } from './citizen.ts';
 import { deliverCode, hasTestTicket } from './codes.ts';
 import { clearFailures, recordFailure, startThrottleCleanup, throttleTurn } from './throttle.ts';
@@ -33,10 +34,11 @@ import { registerBirths } from './births.ts';
 import { registerFeed, startFeedPump } from './feed.ts';
 import { registerVehicleSales } from './vehicle-sales.ts';
 import { registerBanking } from './banking.ts';
+import { registerRoyal } from './royal.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
-const RP_NAME = 'Mithaq — Republic of Sarab (demo)';
+const RP_NAME = 'Mithaq — Kingdom of Brennmark (demo)';
 
 const db = createDb();
 await migrate(db, new URL('./schema.sql', import.meta.url));
@@ -72,6 +74,16 @@ if (DEMO_PASSWORD.length < 12) {
       console.log(`demo password changed in .env: applied to ${r.rowCount} seeded citizen accounts`);
     }
   }
+}
+
+// A citizen who joined the seeded population later (the King, added with the kingdom) gets their
+// account here, so an existing database does not have to be reset.
+for (const p of population()) {
+  await db.query(
+    `INSERT INTO accounts (subject, kind, role, password_hash, webauthn_user_id) VALUES ($1,'citizen','citizen',$2,$3)
+     ON CONFLICT (subject) DO NOTHING`,
+    [p.national_id, await hashPassword(DEMO_PASSWORD), randomBytes(16).toString('base64url')],
+  );
 }
 
 // Staff accounts and their credentials are (re)applied from .env on every start. Staff are never listed
@@ -121,6 +133,11 @@ async function account(subject: string) {
 async function startSession(reply: any, req: any, subject: string, amr: string[]) {
   const acc = await account(subject);
   if (!acc) throw httpError(401, 'invalid_credentials', 'Unknown account');
+  // There is no password-only path for anyone (step 2 is always a code or a passkey); for the King it is
+  // checked here as well, so no future short cut can ever leave his account on a password alone.
+  if (isRoyal(subject) && !amr.includes('hwk') && !amr.includes('otp')) {
+    throw httpError(401, 'strong_signin_required', 'The King signs in with a passkey, or a password and a one-time code');
+  }
   let name;
   if (acc.kind === 'citizen') {
     // Name comes from the Civil Registry via Jisr (logged as "authentication").
@@ -578,6 +595,7 @@ registerBirths(app, db);
 registerFeed(app, db);
 registerVehicleSales(app, db);
 registerBanking(app, db);
+registerRoyal(app, db);
 startOutboxPump(db);
 startFeedPump(db, app.log);
 startCounterExpiry(db, app.log);

@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS employment (
   employer_sector  text,
   job_title        jsonb,
   since            date,
-  monthly_income   integer NOT NULL DEFAULT 0,   -- Sarabi dinars (SRD)
+  monthly_income   integer NOT NULL DEFAULT 0,   -- Crowns
   income_source    jsonb NOT NULL
 );
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS benefits (
   national_id     text NOT NULL,                 -- who is paid (a parent)
   kind            text NOT NULL,                 -- 'child_benefit'
   child_id        text,
-  monthly_amount  integer NOT NULL,              -- SRD
+  monthly_amount  integer NOT NULL,              -- Crowns
   starts_on       date NOT NULL,
   status          text NOT NULL DEFAULT 'active',
   reason          jsonb NOT NULL,
@@ -70,3 +70,11 @@ CREATE TABLE IF NOT EXISTS record_changes (
   at               timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS record_changes_person_idx ON record_changes (national_id, id DESC);
+
+-- The country became the Kingdom of Brennmark, and the fictional employer that carried the old name was
+-- renamed with it (packages/shared/src/seed-ministries.ts). The records already on file are the same
+-- company, so they follow the name. Idempotent: after the first start it matches nothing.
+UPDATE employment SET employer_name = jsonb_build_object('ar', 'شركة برينمارك للاتصالات', 'en', 'Brennmark Telecom Company')
+ WHERE employer_name->>'en' = 'Sarab Telecom Company';
+UPDATE jobs SET employer = jsonb_build_object('ar', 'شركة برينمارك للاتصالات', 'en', 'Brennmark Telecom Company')
+ WHERE employer->>'en' = 'Sarab Telecom Company';

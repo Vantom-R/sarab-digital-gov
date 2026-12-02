@@ -4738,6 +4738,12 @@
       "opened_at": {
        "format": "date-time",
        "type": "string"
+      },
+      "total_spent": {
+       "type": "integer"
+      },
+      "unlimited": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -4745,7 +4751,9 @@
       "balance",
       "currency",
       "holder_name",
-      "opened_at"
+      "opened_at",
+      "total_spent",
+      "unlimited"
      ],
      "type": "object"
     },
@@ -7353,6 +7361,21 @@
     "name",
     "permissions",
     "role"
+   ],
+   "type": "object"
+  },
+  "403": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
    ],
    "type": "object"
   }
@@ -11864,6 +11887,137 @@
    "type": "object"
   }
  },
+ "POST /api/identity/me/decrees": {
+  "201": {
+   "properties": {
+    "decree": {
+     "properties": {
+      "body": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "document": {
+       "type": "string"
+      },
+      "document_sha256": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "number": {
+       "type": "string"
+      },
+      "published_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "signature": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": "string"
+      },
+      "signed_kid": {
+       "type": "string"
+      },
+      "subject_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "title": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "body",
+      "document",
+      "document_sha256",
+      "kind",
+      "number",
+      "published_at",
+      "signature",
+      "signed_by",
+      "signed_kid",
+      "subject_name",
+      "title"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "decree"
+   ],
+   "type": "object"
+  },
+  "401": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  },
+  "403": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  }
+ },
  "POST /api/identity/me/delegations": {
   "200": {
    "properties": {
@@ -12404,6 +12558,94 @@
    "required": [
     "balance",
     "document",
+    "loan"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/identity/me/loans/:id/decline": {
+  "200": {
+   "properties": {
+    "loan": {
+     "properties": {
+      "agreement": {
+       "type": "string"
+      },
+      "agreement_sha256": {
+       "type": "string"
+      },
+      "amount": {
+       "type": "integer"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "decided_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "disbursed_at": {
+       "type": "null"
+      },
+      "employed": {
+       "type": "null"
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "income_bracket": {
+       "type": "null"
+      },
+      "max_amount": {
+       "type": "integer"
+      },
+      "monthly_payment": {
+       "type": "integer"
+      },
+      "rate_percent": {
+       "type": "number"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "term_months": {
+       "type": "integer"
+      },
+      "total_payable": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "agreement",
+      "agreement_sha256",
+      "amount",
+      "created_at",
+      "decided_at",
+      "disbursed_at",
+      "employed",
+      "expires_at",
+      "id",
+      "income_bracket",
+      "max_amount",
+      "monthly_payment",
+      "rate_percent",
+      "reason",
+      "status",
+      "term_months",
+      "total_payable"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
     "loan"
    ],
    "type": "object"
@@ -14113,6 +14355,9 @@
    "properties": {
     "details": {
      "properties": {
+      "decree_number": {
+       "type": "string"
+      },
       "national_ids": {
        "items": {
         "type": "string"
@@ -14130,7 +14375,6 @@
       }
      },
      "required": [
-      "national_ids",
       "request_id",
       "target",
       "via"

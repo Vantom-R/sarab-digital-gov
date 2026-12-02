@@ -33,7 +33,7 @@ import { sha256hex } from '#shared/crypto.ts';
 import { EVENT_TYPES } from '#shared/event-policy.ts';
 import type { SarabEvent } from '#shared/events.ts';
 import type { Bilingual } from '#shared/catalog.ts';
-import { DELEGATION_SCOPES } from '#shared/catalog.ts';
+import { DELEGATION_SCOPES, amountText } from '#shared/catalog.ts';
 
 /** Not news: a code is sent on its own; counter-session steps and session control are access, not life events. */
 export const NOT_IN_FEED = new Set(['mithaq.activation.issued', 'mithaq.assisted.action', 'mithaq.admin.action']);
@@ -49,13 +49,14 @@ const vehicleOf = (d: any): Bilingual => {
   const year = d.year ? ` ${d.year}` : '';
   return bi(`${mk.ar} ${mo.ar}${year} — اللوحة ${d.plate ?? ''}`.trim(), `${mk.en} ${mo.en}${year} — plate ${d.plate ?? ''}`.trim());
 };
-/** A price in Sarabi dinars. */
-const price = (n: unknown): Bilingual => bi(`السعر: ${n} دينار سرابي`, `Price: ${n} Sarabi dinars`);
+/** A price in Crowns. */
+const price = (n: unknown): Bilingual => bi(`السعر: ${amountText(Number(n), 'ar')}`, `Price: ${amountText(Number(n), 'en')}`);
 /** Why a loan was declined, in words (the bank's reason code). */
 const loanReason = (code: string, max: unknown): Bilingual => {
-  const limit = bi(`الحد الأعلى لفئة دخله: ${max} دينار سرابي`, `Limit for this income bracket: ${max} Sarabi dinars`);
+  const limit = bi(`الحد الأعلى لفئة دخله: ${amountText(Number(max), 'ar')}`, `Limit for this income bracket: ${amountText(Number(max), 'en')}`);
   const map: Record<string, Bilingual> = {
     approved: bi('مقبول', 'Approved'),
+    approved_royal: bi('مقبول (الخزانة الملكية)', 'Approved (Royal Treasury)'),
     not_employed: bi('السبب: ليس على رأس العمل (إثبات من وزارة العمل)', 'Reason: not employed (proof from the Ministry of Labor)'),
     over_limit: bi(`السبب: المبلغ أعلى من حد فئة الدخل. ${limit.ar}`, `Reason: the amount is above the income-bracket limit. ${limit.en}`),
     under_18: bi('السبب: لا يُمنح التمويل لمن هم أقل من 18 سنة', 'Reason: nobody under 18 can borrow'),
@@ -173,7 +174,7 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
       return {
         title: bi('منح إعانة طفل', 'Child benefit awarded'),
         people: [d.payee_id, d.child_id].filter(Boolean),
-        lines: [bi(`${d.monthly_amount} دينار سرابي شهريًا، دون طلب`, `${d.monthly_amount} Sarabi dinars a month, without an application`)],
+        lines: [bi(`${amountText(Number(d.monthly_amount), 'ar')} شهريًا، دون طلب`, `${amountText(Number(d.monthly_amount), 'en')} a month, without an application`)],
         by: bi('التأمينات الاجتماعية (تلقائيًا)', 'Social Insurance (automatically)'),
       };
     case 'registry.address.changed': {
@@ -387,7 +388,7 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
         people: e.subjects,
         lines: [
           price(d.amount),
-          bi(`المدة: ${d.term_months} شهرًا، القسط ${d.monthly_payment} دينار سرابي شهريًا`, `Term: ${d.term_months} months, ${d.monthly_payment} Sarabi dinars a month`),
+          bi(`المدة: ${d.term_months} شهرًا، القسط ${amountText(Number(d.monthly_payment), 'ar')} شهريًا`, `Term: ${d.term_months} months, ${amountText(Number(d.monthly_payment), 'en')} a month`),
           bi('قرار مبني على إثباتات فقط: على رأس العمل وفئة الدخل، دون الراتب الدقيق', 'Decided from proofs only: employed and an income bracket, never the exact salary'),
         ],
         by: bi('بنك الواحة (بانتظار توقيع العميل)', 'Bank Al-Waha (waiting for the customer to sign)'),
@@ -399,11 +400,26 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
         lines: [price(d.amount), loanReason(String(d.reason ?? ''), d.max_amount)],
         by: bi('بنك الواحة', 'Bank Al-Waha'),
       };
+    // ---- A royal decree. It is published openly, so the news feed says what it is, never a name. ----
+    case 'royal.decree.published': {
+      const subject = biOf(d.title);
+      return {
+        title: bi('صدور أمر ملكي', 'A royal decree was issued'),
+        people: e.subjects,
+        lines: [
+          bi(`رقم الأمر: ${d.number}`, `Decree no.: ${d.number}`),
+          bi(`الموضوع: ${subject.ar}`, `Subject: ${subject.en}`),
+          ...(d.kind === 'naturalisation' ? [bi('نوع الأمر: تجنيس', 'Kind: naturalisation')] : []),
+          bi('الأمر ونصّه وتوقيعه منشورة للجميع في صفحة الأوامر الملكية', 'The decree, its text and its signature are published for everyone on the royal decrees page'),
+        ],
+        by: bi('الديوان الملكي (بمفتاح الديوان)', 'Royal Court (with the Court’s own key)'),
+      };
+    }
     case 'bank.loan.disbursed':
       return {
         title: bi('إيداع مبلغ تمويل شخصي', 'Personal loan paid into the account'),
         people: e.subjects,
-        lines: [price(d.amount), bi(`القسط ${d.monthly_payment} دينار سرابي شهريًا`, `${d.monthly_payment} Sarabi dinars a month`)],
+        lines: [price(d.amount), bi(`القسط ${amountText(Number(d.monthly_payment), 'ar')} شهريًا`, `${amountText(Number(d.monthly_payment), 'en')} a month`)],
         by: citizen(e.subjects[0]!),
       };
     default: {

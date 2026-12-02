@@ -16,15 +16,17 @@ interface StaffMe { employee_id: string; name: Bi; permissions: { permission: st
 
 const EMPTY = {
   given_ar: '', given_en: '', family_ar: '', family_en: '', gender: '', birth_date: '', city: '', district: '', street: '', phone: '',
-  father_id: '', mother_id: '', spouse_id: '', reason: '', reference: '',
+  father_id: '', mother_id: '', spouse_id: '', reason: '', reference: '', decree_number: '',
 };
 type FormState = typeof EMPTY;
 type FieldKey = keyof FormState;
 // Server field names → form fields.
-const SERVER_FIELD: Record<string, FieldKey> = { birth_date: 'birth_date', father_id: 'father_id', mother_id: 'mother_id', spouse_id: 'spouse_id' };
+const SERVER_FIELD: Record<string, FieldKey> = { birth_date: 'birth_date', father_id: 'father_id', mother_id: 'mother_id', spouse_id: 'spouse_id', decree_number: 'decree_number' };
+/** A royal decree number, as the Royal Court writes it (packages/shared/src/royal.ts). */
+const DECREE_NUMBER = /^RD-\d{4}-\d{4}$/;
 
 export function Registry() {
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const announce = useAnnounce();
   const errorText = useErrorText();
   const [opts, setOpts] = useState<Options | null>(null);
@@ -56,6 +58,12 @@ export function Registry() {
       if (!f[k].trim()) fe[k] = t('errRequired');
     }
     for (const k of ['father_id', 'mother_id', 'spouse_id'] as FieldKey[]) if (f[k].trim() && !/^\d{10}$/.test(f[k].trim())) fe[k] = t('reg_err_invalid_id');
+    // Naturalisation is an act of the King: without the number of a signed royal decree naming this
+    // person, the Civil Registry issues no national ID — so the form asks for it here.
+    if (f.reason === 'naturalization') {
+      if (!f.decree_number.trim()) fe.decree_number = t('reg_err_decree_required');
+      else if (!DECREE_NUMBER.test(f.decree_number.trim())) fe.decree_number = t('reg_err_decree_format');
+    }
     if (f.phone.trim() && !/^\+?[0-9 ]{7,20}$/.test(f.phone.trim())) fe.phone = t('reg_err_phone');
     if (f.father_id.trim() && f.father_id.trim() === f.mother_id.trim()) fe.mother_id = t('reg_err_same_parent');
     setFieldErrors(fe);
@@ -70,7 +78,8 @@ export function Registry() {
         gender: f.gender, birth_date: f.birth_date, city_index: Number(f.city), district_index: Number(f.district), street: f.street.trim(), phone: f.phone.trim(),
         ...(f.father_id.trim() ? { father_id: f.father_id.trim() } : {}), ...(f.mother_id.trim() ? { mother_id: f.mother_id.trim() } : {}),
         ...(f.spouse_id.trim() ? { spouse_id: f.spouse_id.trim() } : {}),
-        reason: f.reason, ...(f.reference.trim() ? { reference: f.reference.trim() } : {}),
+        reason: f.reason,
+        ...(f.reason === 'naturalization' ? { decree_number: f.decree_number.trim() } : f.reference.trim() ? { reference: f.reference.trim() } : {}),
         ...(dupes && confirmDupe ? { confirm_not_duplicate: true } : {}),
       };
       const r = await api<{ person: Person; activation: Activation }>('/api/identity/registry/persons', { body });
@@ -82,7 +91,7 @@ export function Registry() {
       if (err instanceof ApiError && err.code === 'possible_duplicate') {
         const ids = (err.details as any)?.national_ids ?? [];
         setDupes(ids);
-        setErrors([t('reg_err_duplicate', { ids: ids.join('، ') })]);
+        setErrors([t('reg_err_duplicate', { ids: list(ids, 'plain') })]);
       } else if (err instanceof ApiError && err.code === 'validation_failed') {
         const sfe: Partial<Record<FieldKey, string>> = {};
         for (const p of ((err.details as any)?.problems ?? []) as { field: string; code: string }[]) {
@@ -171,7 +180,9 @@ export function Registry() {
           {!opts ? (errors.length ? null : <Loading />) : (
             <form onSubmit={submit} noValidate>
               {radios('reason', ['naturalization', 'missing-record'])}
-              {text('reference', { hint: t('reg_reference_hint'), maxLength: 60, required: false })}
+              {f.reason === 'naturalization'
+                ? text('decree_number', { hint: t('reg_decree_hint'), maxLength: 20, lang: 'en' })
+                : text('reference', { hint: t('reg_reference_hint'), maxLength: 60, required: false })}
 
               <fieldset className="field">
                 <legend>{t('reg_names')}</legend>
@@ -202,7 +213,7 @@ export function Registry() {
               {dupes && (
                 <div className="choice warning-box">
                   <input type="checkbox" id="confirm-dupe" checked={confirmDupe} onChange={(e) => setConfirmDupe(e.target.checked)} />
-                  <label htmlFor="confirm-dupe">{t('reg_confirm_dupe', { ids: dupes.join('، ') })}</label>
+                  <label htmlFor="confirm-dupe">{t('reg_confirm_dupe', { ids: list(dupes, 'plain') })}</label>
                 </div>
               )}
               <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('working') : t('reg_submit')}</button>

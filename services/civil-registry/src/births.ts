@@ -20,6 +20,7 @@ import { emitEvent, onEvents } from '#shared/events.ts';
 import { defaultLang, type Lang } from '#shared/lang.ts';
 import { ID_SCHEMA, NAME_DEADLINE_DAYS, failIf, nameProblems } from '#shared/records.ts';
 import type { Bilingual } from '#shared/catalog.ts';
+import { NATIONALITY_CODE } from '#shared/catalog.ts';
 
 const bi = (ar: string, en: string): Bilingual => ({ ar, en });
 const fullName = (r: any) => (r ? bi(`${r.given_name_ar} ${r.family_name_ar}`, `${r.given_name_en} ${r.family_name_en}`) : null);
@@ -76,9 +77,10 @@ async function registerChild(c: PoolClient, nextNationalId: NextId, b: any, p: a
   await c.query(
     `INSERT INTO persons (national_id, given_name_ar, given_name_en, family_name_ar, family_name_en, gender, birth_date, nationality,
        marital_status, city_ar, city_en, district_ar, district_en, street, phone, father_id, mother_id, spouse_id, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'SRB','single',$8,$9,$10,$11,$12,NULL,$13,$14,NULL,'alive')`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$15,'single',$8,$9,$10,$11,$12,NULL,$13,$14,NULL,'alive')`,
     [nationalId, p.given_name_ar, p.given_name_en, family.family_name_ar, family.family_name_en, b.gender, b.birth_date,
-      mother.city_ar, mother.city_en, mother.district_ar, mother.district_en, mother.street, father?.national_id ?? null, mother.national_id],
+      mother.city_ar, mother.city_en, mother.district_ar, mother.district_en, mother.street, father?.national_id ?? null, mother.national_id,
+      NATIONALITY_CODE],
   );
   const namedBy = how === 'both' ? `both:${p.proposed_by},${decidedBy}` : `${how}:${p.proposed_by}`;
   await c.query("UPDATE births SET status = 'registered', national_id = $2, registered_at = now(), named_by = $3 WHERE notification_id = $1", [b.notification_id, nationalId, namedBy]);

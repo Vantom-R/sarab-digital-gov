@@ -26,7 +26,7 @@ interface AccessRow {
 interface Passkey { credential_id: string; nickname: string; created_at: string; last_used_at: string | null }
 
 export function Citizen() {
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const { session } = useSession();
   const errorText = useErrorText();
   const [record, setRecord] = useState<CivilRecord | null>(null);
@@ -71,7 +71,7 @@ export function Citizen() {
               <div><dt>{t('fieldGender')}</dt><dd>{tr('gender', record.gender)}</dd></div>
               <div><dt>{t('fieldNationality')}</dt><dd>{tr('nationality', record.nationality)}</dd></div>
               <div><dt>{t('fieldMarital')}</dt><dd>{tr('marital', record.marital_status)}</dd></div>
-              <div><dt>{t('fieldAddress')}</dt><dd>{record.address.street}، {b(record.address.district)}، {b(record.address.city)}</dd></div>
+              <div><dt>{t('fieldAddress')}</dt><dd>{list([record.address.street, b(record.address.district), b(record.address.city)], 'plain')}</dd></div>
             </dl>
             <p className="note">{t('citizenRecordSource')}</p>
             <h3>{t('citizenFamily')}</h3>

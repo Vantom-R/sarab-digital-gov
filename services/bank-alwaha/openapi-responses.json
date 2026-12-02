@@ -12,12 +12,20 @@
       },
       "currency": {
        "type": "string"
+      },
+      "total_spent": {
+       "type": "integer"
+      },
+      "unlimited": {
+       "type": "boolean"
       }
      },
      "required": [
       "account_number",
       "balance",
-      "currency"
+      "currency",
+      "total_spent",
+      "unlimited"
      ],
      "type": "object"
     },
@@ -245,6 +253,12 @@
       "opened_at": {
        "format": "date-time",
        "type": "string"
+      },
+      "total_spent": {
+       "type": "integer"
+      },
+      "unlimited": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -252,7 +266,9 @@
       "balance",
       "currency",
       "holder_name",
-      "opened_at"
+      "opened_at",
+      "total_spent",
+      "unlimited"
      ],
      "type": "object"
     },
@@ -1402,6 +1418,94 @@
    },
    "required": [
     "balance",
+    "loan"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /x/loans/:id/decline": {
+  "200": {
+   "properties": {
+    "loan": {
+     "properties": {
+      "agreement": {
+       "type": "string"
+      },
+      "agreement_sha256": {
+       "type": "string"
+      },
+      "amount": {
+       "type": "integer"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "decided_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "disbursed_at": {
+       "type": "null"
+      },
+      "employed": {
+       "type": "null"
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "income_bracket": {
+       "type": "null"
+      },
+      "max_amount": {
+       "type": "integer"
+      },
+      "monthly_payment": {
+       "type": "integer"
+      },
+      "rate_percent": {
+       "type": "number"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "term_months": {
+       "type": "integer"
+      },
+      "total_payable": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "agreement",
+      "agreement_sha256",
+      "amount",
+      "created_at",
+      "decided_at",
+      "disbursed_at",
+      "employed",
+      "expires_at",
+      "id",
+      "income_bracket",
+      "max_amount",
+      "monthly_payment",
+      "rate_percent",
+      "reason",
+      "status",
+      "term_months",
+      "total_payable"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
     "loan"
    ],
    "type": "object"

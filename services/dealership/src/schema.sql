@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS stock (
   year         integer NOT NULL,
   trim         text NOT NULL,
   color_index  integer NOT NULL,
-  price        bigint NOT NULL CHECK (price > 0),   -- Sarabi dinars
+  price        bigint NOT NULL CHECK (price > 0),   -- Crowns
   quantity     integer NOT NULL CHECK (quantity >= 0),
   sold         integer NOT NULL DEFAULT 0
 );

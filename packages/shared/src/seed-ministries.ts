@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { Bilingual } from './catalog.ts';
 import { ageOn, population, PERSONAS, type SeedPerson } from './seed.ts';
+import { isRoyal, TREASURY_ACCOUNT } from './royal.ts';
 import { COLORS, MAKES, PLATE_LETTERS, yearsFor, type BodyKey, type VehicleMake } from './vehicles.ts';
 
 /** PRNG seeded from (national ID, domain) — independent of population order. */
@@ -39,7 +40,7 @@ export interface Degree {
 export interface Enrollment { institution: Bilingual; stage: Bilingual; since_year: number }
 
 export const UNIS = [
-  bi('جامعة سراب الوطنية', 'Sarab National University'),
+  bi('جامعة برينمارك الوطنية', 'Brennmark National University'),
   bi('جامعة رأس المرجان للعلوم والتقنية', 'Ras Al-Murjan University of Science & Technology'),
   bi('كلية الواحة', 'Al-Waha College'),
 ] as const;
@@ -59,6 +60,7 @@ export const LEVEL_NAMES: Record<Degree['level'], Bilingual> = {
 };
 
 export function educationFor(p: SeedPerson): { degrees: Degree[]; enrollment: Enrollment | null } {
+  if (isRoyal(p.national_id)) return { degrees: [], enrollment: null };   // the King's schooling is not a public record
   const r = rng(p.national_id, 'education');
   const age = ageOn(p.birth_date);
   const by = yearOf(p.birth_date);
@@ -128,7 +130,7 @@ export interface Employment {
   employer: { name: Bilingual; sector: 'government' | 'private' } | null;
   job_title: Bilingual | null;
   since: string | null;
-  monthly_income: number; // Sarabi dinars (SRD)
+  monthly_income: number; // Crowns
   income_source: Bilingual;
   social_insurance: { number: string; contribution_months: number; pension: number | null } | null;
 }
@@ -137,7 +139,7 @@ export const STATUS_NAMES: Record<EmploymentStatus, Bilingual> = {
   retired: bi('متقاعد', 'Retired'), job_seeking: bi('باحث عن عمل', 'Job-seeking'), child: bi('قاصر', 'Minor'),
 };
 export const EMPLOYERS: { name: Bilingual; sector: 'government' | 'private'; titles: Bilingual[] }[] = [
-  { name: bi('شركة سراب للاتصالات', 'Sarab Telecom Company'), sector: 'private', titles: [bi('مهندس شبكات', 'Network engineer'), bi('مطوّر برمجيات', 'Software developer'), bi('مدير مشروع', 'Project manager')] },
+  { name: bi('شركة برينمارك للاتصالات', 'Brennmark Telecom Company'), sector: 'private', titles: [bi('مهندس شبكات', 'Network engineer'), bi('مطوّر برمجيات', 'Software developer'), bi('مدير مشروع', 'Project manager')] },
   { name: bi('مستشفى واحة النخيل العام', 'Wahat Al-Nakheel General Hospital'), sector: 'government', titles: [bi('طبيب', 'Physician'), bi('ممرض', 'Nurse'), bi('صيدلي', 'Pharmacist')] },
   { name: bi('وزارة التعليم', 'Ministry of Education'), sector: 'government', titles: [bi('معلم', 'Teacher'), bi('مشرف تربوي', 'Education supervisor')] },
   { name: bi('شركة المرجان للطاقة', 'Al-Murjan Energy Company'), sector: 'private', titles: [bi('فني صيانة', 'Maintenance technician'), bi('محاسب', 'Accountant'), bi('مهندس', 'Engineer')] },
@@ -146,6 +148,15 @@ export const EMPLOYERS: { name: Bilingual; sector: 'government' | 'private'; tit
 ];
 
 export function employmentFor(p: SeedPerson): Employment {
+  // The King holds an office, not a job: no salary is on file, and his income is the Royal Treasury.
+  if (isRoyal(p.national_id)) {
+    return {
+      status: 'employed', status_name: STATUS_NAMES.employed,
+      employer: { name: bi('الديوان الملكي', 'Royal Court'), sector: 'government' },
+      job_title: bi('ملك', 'Monarch'), since: null, monthly_income: 0,
+      income_source: bi('الخزانة الملكية', 'Royal Treasury'), social_insurance: null,
+    };
+  }
   const r = rng(p.national_id, 'labor');
   const age = ageOn(p.birth_date);
   const insurance = (months: number, pension: number | null) => ({ number: `SI-${p.national_id.slice(2, 9)}`, contribution_months: months, pension });
@@ -185,10 +196,10 @@ export function incomeBracketCode(monthly: number): IncomeBracketCode {
 /** Coarse bracket — a proof instead of the exact salary. */
 export function incomeBracket(monthly: number): Bilingual {
   if (monthly <= 0) return bi('لا يوجد دخل', 'No income');
-  if (monthly < 5_000) return bi('أقل من 5,000 دينار', 'Under 5,000 SRD');
-  if (monthly < 10_000) return bi('5,000 – 10,000 دينار', '5,000 – 10,000 SRD');
-  if (monthly < 20_000) return bi('10,000 – 20,000 دينار', '10,000 – 20,000 SRD');
-  return bi('أكثر من 20,000 دينار', 'Over 20,000 SRD');
+  if (monthly < 5_000) return bi('أقل من 5,000 تاج', 'Under 5,000 Crowns');
+  if (monthly < 10_000) return bi('5,000 – 10,000 تاج', '5,000 – 10,000 Crowns');
+  if (monthly < 20_000) return bi('10,000 – 20,000 تاج', '10,000 – 20,000 Crowns');
+  return bi('أكثر من 20,000 تاج', 'Over 20,000 Crowns');
 }
 
 // ---------------- Property & Vehicles ----------------
@@ -232,6 +243,7 @@ function vehicleStatus(expiry: string): Vehicle['status'] {
 }
 
 export function assetsFor(p: SeedPerson): { vehicles: Vehicle[]; properties: PropertyDeed[] } {
+  if (isRoyal(p.national_id)) return { vehicles: [], properties: [] };   // the crown estate is not in this register
   const r = rng(p.national_id, 'property');
   const age = ageOn(p.birth_date);
   const vehicles: Vehicle[] = [];
@@ -276,7 +288,7 @@ export interface BankTransaction {
   kind: 'opening' | 'salary' | 'pension' | 'transfer' | 'rent' | 'groceries' | 'utilities' | 'fuel';
   description: Bilingual;
 }
-export interface BankSeed { account_number: string; balance: number; transactions: BankTransaction[] }
+export interface BankSeed { account_number: string; balance: number; transactions: BankTransaction[]; unlimited?: boolean }
 
 /** Balances of the documented personas, so the demos and the tests always tell the same story. */
 const PERSONA_BALANCE = (): Record<string, number> => ({
@@ -302,6 +314,9 @@ const monthsAgo = (n: number, day: number): string => {
 export function bankingFor(p: SeedPerson): BankSeed | null {
   const age = ageOn(p.birth_date);
   if (age < 18 || p.status !== 'alive') return null;
+  // The Royal Treasury: no opening balance and no history to start with. It is never short of money,
+  // and what it spends is recorded like any other account (services/bank-alwaha/src/money.ts).
+  if (isRoyal(p.national_id)) return { account_number: TREASURY_ACCOUNT, balance: 0, transactions: [], unlimited: true };
   const r = rng(p.national_id, 'bank');
   const forced = PERSONA_BALANCE()[p.national_id];
   if (forced === undefined && r.chance(0.2)) return null;

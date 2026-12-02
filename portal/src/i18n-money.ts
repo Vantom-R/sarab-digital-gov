@@ -15,7 +15,7 @@ export const moneyDict = {
   bk_accountHeading: { ar: 'الحساب والرصيد', en: 'Account and balance' },
   bk_accountNo: { ar: 'رقم الحساب', en: 'Account number' },
   bk_balance: { ar: 'الرصيد', en: 'Balance' },
-  bk_amount: { ar: '{n} دينار سرابي', en: '{n} Sarabi dinars' },
+  bk_amount: { ar: '{n} تاج', en: '{n} Crowns' },
   bk_openedAt: { ar: 'تاريخ فتح الحساب', en: 'Account opened' },
 
   bk_txHeading: { ar: 'آخر الحركات', en: 'Recent transactions' },
@@ -62,7 +62,7 @@ export const moneyDict = {
 
   bk_loanHeading: { ar: 'التمويل الشخصي', en: 'Personal loan' },
   bk_loanIntro: { ar: 'يقرر البنك بالإثباتات وحدها: «على رأس العمل: نعم/لا» وفئة الدخل، موقَّعتين من وزارة العمل. لا يرى البنك راتبك الدقيق. المبلغ يُودع في حسابك وتتصرف به كما تشاء.', en: 'The bank decides from proofs alone: "employed: yes/no" and your income bracket, both signed by the Ministry of Labor. It never sees your exact salary. The money goes into your account and you spend it as you like.' },
-  bk_loanAmount: { ar: 'مبلغ التمويل (دينار سرابي)', en: 'Loan amount (Sarabi dinars)' },
+  bk_loanAmount: { ar: 'مبلغ التمويل (تاج)', en: 'Loan amount (Crowns)' },
   bk_loanAmountHint: { ar: 'من {min} إلى {max}، حسب فئة دخلك.', en: 'From {min} to {max}, depending on your income bracket.' },
   bk_loanTerm: { ar: 'المدة', en: 'Term' },
   bk_loanTermMonths: { ar: '{n} شهرًا', en: '{n} months' },

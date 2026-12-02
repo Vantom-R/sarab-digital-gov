@@ -7,6 +7,7 @@ import { requireSession } from '#shared/session.ts';
 import { onEvents, type SarabEvent } from '#shared/events.ts';
 import { EVENT_TYPES } from '#shared/event-policy.ts';
 import type { Bilingual } from '#shared/catalog.ts';
+import { amountText } from '#shared/catalog.ts';
 import { enqueueFeed } from './feed.ts';
 
 /** The steps of a birth, in order, as the portal timeline shows them. */
@@ -82,7 +83,7 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       if (to !== d.payee_id) return null;
       return {
         title: { ar: 'مُنحت لك إعانة الطفل', en: 'Child benefit awarded' },
-        body: { ar: `${d.monthly_amount} دينار سرابي شهريًا، مُنحت تلقائيًا دون تقديم طلب.`, en: `${d.monthly_amount} SRD per month, awarded automatically — no application needed.` },
+        body: { ar: `${amountText(Number(d.monthly_amount), 'ar')} شهريًا، مُنحت تلقائيًا دون تقديم طلب.`, en: `${amountText(Number(d.monthly_amount), 'en')} per month, awarded automatically — no application needed.` },
         link: '/citizen/life-events',
       };
     case 'property.vehicle.renewed': {
@@ -215,8 +216,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
         return {
           title: { ar: 'عُرضت عليك مركبة للبيع', en: 'A vehicle has been offered to you' },
           body: {
-            ar: `${v.ar} بسعر ${d.price} دينار سرابي، من صاحب الهوية ${d.seller_id}. اطّلع على العرض ووقّع العقد أو ارفضه قبل ${fmtDate(d.expires_at)}.`,
-            en: `${v.en} for ${d.price} Sarabi dinars, from national ID ${d.seller_id}. Open the offer and sign the contract, or decline it, before ${fmtDate(d.expires_at)}.`,
+            ar: `${v.ar} بسعر ${amountText(Number(d.price), 'ar')}، من صاحب الهوية ${d.seller_id}. اطّلع على العرض ووقّع العقد أو ارفضه قبل ${fmtDate(d.expires_at)}.`,
+            en: `${v.en} for ${amountText(Number(d.price), 'en')}, from national ID ${d.seller_id}. Open the offer and sign the contract, or decline it, before ${fmtDate(d.expires_at)}.`,
           },
           link: sale,
         };
@@ -224,8 +225,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'أرسلت عرض بيع مركبة', en: 'You offered a vehicle for sale' },
         body: {
-          ar: `${v.ar} بسعر ${d.price} دينار سرابي إلى صاحب الهوية ${d.buyer_id}. ننتظر قبوله حتى ${fmtDate(d.expires_at)}، ويمكنك الإلغاء قبل ذلك.`,
-          en: `${v.en} for ${d.price} Sarabi dinars to national ID ${d.buyer_id}. Waiting for them to accept until ${fmtDate(d.expires_at)}; you can cancel until then.`,
+          ar: `${v.ar} بسعر ${amountText(Number(d.price), 'ar')} إلى صاحب الهوية ${d.buyer_id}. ننتظر قبوله حتى ${fmtDate(d.expires_at)}، ويمكنك الإلغاء قبل ذلك.`,
+          en: `${v.en} for ${amountText(Number(d.price), 'en')} to national ID ${d.buyer_id}. Waiting for them to accept until ${fmtDate(d.expires_at)}; you can cancel until then.`,
         },
         link: sale,
       };
@@ -235,12 +236,12 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return to === d.buyer_id
         ? {
           title: { ar: 'أصبحت المركبة باسمك', en: 'The vehicle is now yours' },
-          body: { ar: `${v.ar} — اشتريتها بـ ${d.price} دينار سرابي من صاحب الهوية ${d.seller_id}. وقّع الطرفان العقد، ونُقلت الملكية، واللوحة لم تتغيّر. العقد في «توقيع مستند».`, en: `${v.en} — you bought it for ${d.price} Sarabi dinars from national ID ${d.seller_id}. Both parties signed, ownership moved, and the plate stays the same. The contract is in "Sign a document".` },
+          body: { ar: `${v.ar} — اشتريتها بـ ${amountText(Number(d.price), 'ar')} من صاحب الهوية ${d.seller_id}. وقّع الطرفان العقد، ونُقلت الملكية، واللوحة لم تتغيّر. العقد في «توقيع مستند».`, en: `${v.en} — you bought it for ${amountText(Number(d.price), 'en')} from national ID ${d.seller_id}. Both parties signed, ownership moved, and the plate stays the same. The contract is in "Sign a document".` },
           link: '/citizen/sign',
         }
         : {
           title: { ar: 'بِيعت مركبتك', en: 'Your vehicle has been sold' },
-          body: { ar: `${v.ar} — بِيعت بـ ${d.price} دينار سرابي إلى صاحب الهوية ${d.buyer_id}. العقد الموقَّع من الطرفين في «توقيع مستند».`, en: `${v.en} — sold for ${d.price} Sarabi dinars to national ID ${d.buyer_id}. The contract both of you signed is in "Sign a document".` },
+          body: { ar: `${v.ar} — بِيعت بـ ${amountText(Number(d.price), 'ar')} إلى صاحب الهوية ${d.buyer_id}. العقد الموقَّع من الطرفين في «توقيع مستند».`, en: `${v.en} — sold for ${amountText(Number(d.price), 'en')} to national ID ${d.buyer_id}. The contract both of you signed is in "Sign a document".` },
           link: '/citizen/sign',
         };
     }
@@ -282,8 +283,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'طلب دفع بانتظار موافقتك', en: 'A payment is waiting for your approval' },
         body: {
-          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${d.amount} دينار سرابي من حسابك (${d.description?.ar ?? ''}). راجع الطلب ووافق عليه أو ارفضه في «حسابي البنكي» خلال ${d.minutes} دقيقة.`,
-          en: `${d.payee_name?.en ?? ''} asked for ${d.amount} Sarabi dinars from your account (${d.description?.en ?? ''}). Review it and approve or decline it in "My bank account" within ${d.minutes} minutes.`,
+          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${amountText(Number(d.amount), 'ar')} من حسابك (${d.description?.ar ?? ''}). راجع الطلب ووافق عليه أو ارفضه في «حسابي البنكي» خلال ${d.minutes} دقيقة.`,
+          en: `${d.payee_name?.en ?? ''} asked for ${amountText(Number(d.amount), 'en')} from your account (${d.description?.en ?? ''}). Review it and approve or decline it in "My bank account" within ${d.minutes} minutes.`,
         },
         link: '/citizen/banking',
       };
@@ -291,8 +292,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'تم الدفع من حسابك', en: 'Paid from your account' },
         body: {
-          ar: `دُفع ${d.amount} دينار سرابي إلى ${d.payee_name?.ar ?? ''} (${d.description?.ar ?? ''}). رصيدك الآن ${d.balance} دينار سرابي. أمر الدفع الموقَّع في «توقيع مستند».`,
-          en: `${d.amount} Sarabi dinars were paid to ${d.payee_name?.en ?? ''} (${d.description?.en ?? ''}). Your balance is now ${d.balance} Sarabi dinars. The signed authorisation is in "Sign a document".`,
+          ar: `دُفع ${amountText(Number(d.amount), 'ar')} إلى ${d.payee_name?.ar ?? ''} (${d.description?.ar ?? ''}). رصيدك الآن ${amountText(Number(d.balance), 'ar')}. أمر الدفع الموقَّع في «توقيع مستند».`,
+          en: `${amountText(Number(d.amount), 'en')} were paid to ${d.payee_name?.en ?? ''} (${d.description?.en ?? ''}). Your balance is now ${amountText(Number(d.balance), 'en')}. The signed authorisation is in "Sign a document".`,
         },
         link: '/citizen/banking',
       };
@@ -300,8 +301,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'تعذّر الدفع: الرصيد لا يكفي', en: 'Payment refused: not enough balance' },
         body: {
-          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${d.amount} دينار سرابي، ورصيدك ${d.balance} دينار سرابي. لم يُخصم أي مبلغ. يمكنك إيداع مبلغ أو طلب تمويل شخصي ثم المحاولة من جديد.`,
-          en: `${d.payee_name?.en ?? ''} asked for ${d.amount} Sarabi dinars and your balance is ${d.balance}. Nothing was taken. You can pay money in, or apply for a personal loan, and try again.`,
+          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${amountText(Number(d.amount), 'ar')}، ورصيدك ${amountText(Number(d.balance), 'ar')}. لم يُخصم أي مبلغ. يمكنك إيداع مبلغ أو طلب تمويل شخصي ثم المحاولة من جديد.`,
+          en: `${d.payee_name?.en ?? ''} asked for ${amountText(Number(d.amount), 'en')} and your balance is ${amountText(Number(d.balance), 'en')}. Nothing was taken. You can pay money in, or apply for a personal loan, and try again.`,
         },
         link: '/citizen/banking',
       };
@@ -309,8 +310,8 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'رفضت طلب الدفع', en: 'You declined the payment request' },
         body: {
-          ar: `رفضت طلب ${d.payee_name?.ar ?? ''} بمبلغ ${d.amount} دينار سرابي. لم يُخصم أي مبلغ من حسابك.`,
-          en: `You declined ${d.payee_name?.en ?? ''}’s request for ${d.amount} Sarabi dinars. Nothing was taken from your account.`,
+          ar: `رفضت طلب ${d.payee_name?.ar ?? ''} بمبلغ ${amountText(Number(d.amount), 'ar')}. لم يُخصم أي مبلغ من حسابك.`,
+          en: `You declined ${d.payee_name?.en ?? ''}’s request for ${amountText(Number(d.amount), 'en')}. Nothing was taken from your account.`,
         },
         link: '/citizen/banking',
       };
@@ -318,23 +319,23 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'وافق البنك على تمويلك', en: 'Your loan was approved' },
         body: {
-          ar: `${d.amount} دينار سرابي على ${d.term_months} شهرًا، بقسط ${d.monthly_payment} دينار سرابي شهريًا. وقّع العقد في «حسابي البنكي» ليُودع المبلغ، أو اتركه فينتهي بتاريخ ${fmtDate(d.expires_at)}. بُني القرار على إثباتات فقط (على رأس العمل وفئة الدخل) دون راتبك الدقيق.`,
-          en: `${d.amount} Sarabi dinars over ${d.term_months} months, ${d.monthly_payment} a month. Sign the agreement in "My bank account" to have it paid in, or let it lapse on ${fmtDate(d.expires_at)}. The decision used proofs only (employed, income bracket), never your exact salary.`,
+          ar: `${amountText(Number(d.amount), 'ar')} على ${d.term_months} شهرًا، بقسط ${amountText(Number(d.monthly_payment), 'ar')} شهريًا. وقّع العقد في «حسابي البنكي» ليُودع المبلغ، أو اتركه فينتهي بتاريخ ${fmtDate(d.expires_at)}. بُني القرار على إثباتات فقط (على رأس العمل وفئة الدخل) دون راتبك الدقيق.`,
+          en: `${amountText(Number(d.amount), 'en')} over ${d.term_months} months, ${amountText(Number(d.monthly_payment), 'en')} a month. Sign the agreement in "My bank account" to have it paid in, or let it lapse on ${fmtDate(d.expires_at)}. The decision used proofs only (employed, income bracket), never your exact salary.`,
         },
         link: '/citizen/banking',
       };
     case 'bank.loan.declined': {
       const why: Record<string, Bilingual> = {
         not_employed: { ar: 'لأن إثبات وزارة العمل يقول إنك لست على رأس العمل حاليًا', en: 'because the Ministry of Labor’s proof says you are not currently employed' },
-        over_limit: { ar: `لأن المبلغ أعلى من حد فئة دخلك (${d.max_amount} دينار سرابي)`, en: `because the amount is above the limit for your income bracket (${d.max_amount} Sarabi dinars)` },
+        over_limit: { ar: `لأن المبلغ أعلى من حد فئة دخلك (${amountText(Number(d.max_amount), 'ar')})`, en: `because the amount is above the limit for your income bracket (${amountText(Number(d.max_amount), 'en')})` },
         under_18: { ar: 'لأن التمويل لا يُمنح لمن هم أقل من 18 سنة', en: 'because nobody under 18 can borrow' },
       };
       const w = why[String(d.reason)] ?? { ar: `(${d.reason})`, en: `(${d.reason})` };
       return {
         title: { ar: 'لم يُوافق البنك على طلب التمويل', en: 'Your loan application was declined' },
         body: {
-          ar: `طلبك بمبلغ ${d.amount} دينار سرابي لم يُقبل ${w.ar}. لم يطّلع البنك على راتبك الدقيق في أي مرحلة.`,
-          en: `Your application for ${d.amount} Sarabi dinars was declined ${w.en}. The bank never saw your exact salary.`,
+          ar: `طلبك بمبلغ ${amountText(Number(d.amount), 'ar')} لم يُقبل ${w.ar}. لم يطّلع البنك على راتبك الدقيق في أي مرحلة.`,
+          en: `Your application for ${amountText(Number(d.amount), 'en')} was declined ${w.en}. The bank never saw your exact salary.`,
         },
         link: '/citizen/banking',
       };
@@ -343,10 +344,20 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
       return {
         title: { ar: 'أُودع مبلغ التمويل في حسابك', en: 'Your loan was paid into your account' },
         body: {
-          ar: `${d.amount} دينار سرابي في حسابك الآن (الرصيد ${d.balance}). القسط ${d.monthly_payment} دينار سرابي شهريًا، والعقد الموقَّع في «توقيع مستند». المبلغ لك تتصرف به كما تشاء.`,
-          en: `${d.amount} Sarabi dinars are in your account (balance ${d.balance}). The monthly payment is ${d.monthly_payment}, and the signed agreement is in "Sign a document". The money is yours to spend as you like.`,
+          ar: `${amountText(Number(d.amount), 'ar')} في حسابك الآن (الرصيد ${amountText(Number(d.balance), 'ar')}). القسط ${amountText(Number(d.monthly_payment), 'ar')} شهريًا، والعقد الموقَّع في «توقيع مستند». المبلغ لك تتصرف به كما تشاء.`,
+          en: `${amountText(Number(d.amount), 'en')} are in your account (balance ${amountText(Number(d.balance), 'en')}). The monthly payment is ${amountText(Number(d.monthly_payment), 'en')}, and the signed agreement is in "Sign a document". The money is yours to spend as you like.`,
         },
         link: '/citizen/banking',
+      };
+    // ---- The King's own inbox: the decree he issued, and where everyone can read it ----
+    case 'royal.decree.published':
+      return {
+        title: { ar: 'نُشر أمرك الملكي', en: 'Your royal decree is published' },
+        body: {
+          ar: `الأمر الملكي ${d.number} (${d.title?.ar ?? ''}) موقَّع بمفتاح الديوان الملكي ومنشور للجميع في صفحة الأوامر الملكية، ويمكن لأي شخص التحقق من توقيعه.`,
+          en: `Royal decree ${d.number} (${d.title?.en ?? ''}) is signed with the Royal Court’s key and published for everyone on the royal decrees page, where anyone can verify its signature.`,
+        },
+        link: '/decrees',
       };
     case 'property.vehicle.first_registered': {
       const v = vehicleOf(d);

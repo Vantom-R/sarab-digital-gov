@@ -2,13 +2,15 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { manageDict } from './i18n-manage.ts';
 import { birthsDict } from './i18n-births.ts';
 import { moneyDict } from './i18n-money.ts';
+import { royalDict } from './i18n-royal.ts';
+import { joinList } from './lists.ts';
 
 export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
 
 // All UI strings. Arabic is the primary language.
 const baseDict = {
-  country: { ar: 'جمهورية سَراب', en: 'Republic of Sarab' },
+  country: { ar: 'مملكة برينمارك', en: 'Kingdom of Brennmark' },
   portalName: { ar: 'البوابة الرقمية الحكومية', en: 'Digital Government Portal' },
   demoNotice: { ar: 'نموذج تعليمي لدولة خيالية. جميع البيانات وهمية.', en: 'Learning prototype of a fictional country. All data is fake.' },
   skipToContent: { ar: 'تخطَّ إلى المحتوى الرئيسي', en: 'Skip to main content' },
@@ -31,11 +33,11 @@ const baseDict = {
   no: { ar: 'لا', en: 'No' },
   cancel: { ar: 'إلغاء', en: 'Cancel' },
   refresh: { ar: 'تحديث', en: 'Refresh' },
-  footer: { ar: 'جمهورية سَراب دولة خيالية. هذا المشروع للتعلّم فقط ولا يرتبط بأي جهة حكومية حقيقية.', en: 'The Republic of Sarab is fictional. This project is for learning only and is not affiliated with any real government.' },
+  footer: { ar: 'مملكة برينمارك دولة خيالية. هذا المشروع للتعلّم فقط ولا يرتبط بأي جهة حكومية حقيقية.', en: 'The Kingdom of Brennmark is fictional. This project is for learning only and is not affiliated with any real government.' },
   apiDocs: { ar: 'توثيق الواجهات البرمجية (OpenAPI)', en: 'API documentation (OpenAPI)' },
 
   // Home
-  homeTitle: { ar: 'مرحبًا بك في البوابة الرقمية لجمهورية سَراب', en: 'Welcome to the Republic of Sarab digital portal' },
+  homeTitle: { ar: 'مرحبًا بك في البوابة الرقمية لمملكة برينمارك', en: 'Welcome to the Kingdom of Brennmark digital portal' },
   homeIntro: { ar: 'حكومة رقمية بالكامل: هوية رقمية واحدة لكل مواطن، ووزارات تملك كل منها بياناتها، وطبقة تبادل بيانات تسجّل كل وصول، وموافقات يتحكم بها المواطن.', en: 'A fully digital government: one digital identity per citizen, ministries that each own their data, an exchange layer that logs every access, and consents the citizen controls.' },
   homeViews: { ar: 'اختر واجهة', en: 'Choose a view' },
   homeCitizen: { ar: 'واجهة المواطن: بياناتك، موافقاتك، ومن اطّلع على بياناتك.', en: 'Citizen view: your data, your consents, and who accessed your data.' },
@@ -206,7 +208,10 @@ const baseDict = {
   fieldAddress: { ar: 'العنوان', en: 'Address' },
   gender_M: { ar: 'ذكر', en: 'Male' },
   gender_F: { ar: 'أنثى', en: 'Female' },
-  nationality_SRB: { ar: 'سرابي', en: 'Sarabi' },
+  // The nationality as a record carries it. Records entered before the kingdom was named carry SRB;
+  // both codes mean the same people (packages/shared/src/catalog.ts: NATIONALITY_CODE).
+  nationality_BMK: { ar: 'برينماركي', en: 'Brennish' },
+  nationality_SRB: { ar: 'برينماركي', en: 'Brennish' },
   marital_single: { ar: 'أعزب/عزباء', en: 'Single' },
   marital_married: { ar: 'متزوج/متزوجة', en: 'Married' },
   marital_widowed: { ar: 'أرمل/أرملة', en: 'Widowed' },
@@ -380,7 +385,7 @@ const baseDict = {
   signMine: { ar: 'مستندات وقّعتها', en: 'Documents I signed' },
   signNone: { ar: 'لم توقّع أي مستند بعد.', en: 'You have not signed any documents yet.' },
   signDefaultTitle: { ar: 'عقد إيجار — شقة في حي الروضة', en: 'Lease agreement — apartment in Al-Rawdah' },
-  signDefaultText: { ar: 'أوافق على استئجار الشقة رقم 4 لمدة سنة واحدة بإيجار شهري قدره 900 دينار سرابي.', en: 'I agree to rent apartment no. 4 for one year at a monthly rent of 900 Sarabi dinars.' },
+  signDefaultText: { ar: 'أوافق على استئجار الشقة رقم 4 لمدة سنة واحدة بإيجار شهري قدره 900 تاج.', en: 'I agree to rent apartment no. 4 for one year at a monthly rent of 900 Crowns.' },
 
   // Phase 2 — ministries
   showSection: { ar: 'عرض {section}', en: 'Show {section}' },
@@ -418,7 +423,7 @@ const baseDict = {
   monthlyIncome: { ar: 'الدخل الشهري', en: 'Monthly income' },
   incomeBracket: { ar: 'فئة الدخل', en: 'Income bracket' },
   incomeSource: { ar: 'مصدر الدخل', en: 'Income source' },
-  currency: { ar: 'دينار سرابي', en: 'SRD' },
+  currency: { ar: 'تاج', en: 'Crowns' },
   siNumber: { ar: 'رقم التأمينات الاجتماعية', en: 'Social insurance number' },
   contribMonths: { ar: 'أشهر الاشتراك', en: 'Contribution months' },
   pension: { ar: 'المعاش التقاعدي', en: 'Pension' },
@@ -634,7 +639,7 @@ const baseDict = {
   vsSellHeading: { ar: 'بيع {vehicle}', en: 'Selling {vehicle}' },
   vsBuyerId: { ar: 'رقم الهوية الوطنية للمشتري', en: 'Buyer’s national ID number' },
   vsBuyerIdHint: { ar: '10 أرقام. سيُعرض عليك اسم المشتري للتأكد قبل نقل الملكية.', en: '10 digits. You will see the buyer’s name to confirm before ownership moves.' },
-  vsPrice: { ar: 'السعر المتفق عليه (دينار سرابي)', en: 'Agreed price (Sarabi dinars)' },
+  vsPrice: { ar: 'السعر المتفق عليه (تاج)', en: 'Agreed price (Crowns)' },
   vsPriceHint: { ar: 'أرقام فقط، مثل 45000.', en: 'Digits only, for example 45000.' },
   vsSendOffer: { ar: 'توقيع العقد وإرسال العرض', en: 'Sign the contract and send the offer' },
   vsOfferSent: { ar: 'أُرسل العرض إلى {name}. سيصله إشعار، وتُنقل الملكية عند قبوله وتوقيعه.', en: 'The offer was sent to {name}. They get a notification, and ownership moves when they accept and sign.' },
@@ -645,7 +650,7 @@ const baseDict = {
   vsSeller: { ar: 'البائع', en: 'Seller' },
   vsBuyer: { ar: 'المشتري', en: 'Buyer' },
   vsPriceCol: { ar: 'السعر', en: 'Price' },
-  vsAmount: { ar: '{price} دينار سرابي', en: '{price} Sarabi dinars' },
+  vsAmount: { ar: '{price} تاج', en: '{price} Crowns' },
   vsDateCol: { ar: 'التاريخ', en: 'Date' },
   vsUntil: { ar: 'ينتهي العرض {date}', en: 'Offer ends {date}' },
   vsStatus_offered: { ar: 'بانتظار المشتري', en: 'Waiting for the buyer' },
@@ -694,7 +699,7 @@ const baseDict = {
   notFoundHelp: { ar: 'لم نجد هذه الصفحة. ربما كُتب العنوان خطأً، أو نُقلت الصفحة أو حُذفت.', en: 'We could not find this page. The address may be mistyped, or the page may have moved or been removed.' },
   notFoundHome: { ar: 'العودة إلى الصفحة الرئيسية', en: 'Go back to the home page' },
 } satisfies Record<string, Bi>;
-const dict = { ...baseDict, ...manageDict, ...birthsDict, ...moneyDict };
+const dict = { ...baseDict, ...manageDict, ...birthsDict, ...moneyDict, ...royalDict };
 
 export type Key = keyof typeof dict;
 
@@ -705,6 +710,8 @@ interface I18n {
   /** pick the right language from an API-provided bilingual object */
   b: (v: Bi | null | undefined) => string;
   fmtDate: (iso: string | number | Date | null | undefined, withTime?: boolean) => string;
+  /** join a list of words the way the current language writes lists (portal/src/lists.ts) */
+  list: (items: readonly (string | null | undefined)[], mode?: 'and' | 'plain') => string;
 }
 
 const Ctx = createContext<I18n | null>(null);
@@ -740,6 +747,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       return s;
     },
     b: (v) => (v ? v[lang] ?? v.en : ''),
+    list: (items, mode = 'and') => joinList(lang, items, mode),
     fmtDate: (iso, withTime = false) => {
       if (iso === null || iso === undefined || iso === '') return '';
       const d = typeof iso === 'number' ? new Date(iso * 1000) : new Date(iso);

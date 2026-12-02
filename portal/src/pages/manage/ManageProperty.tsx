@@ -20,7 +20,7 @@ const EMPTY_D = { type: '', city: '', district: '', area: '', share: '100' };
 
 export function ManageProperty() {
   const { id = '' } = useParams();
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const opts = useOptions();
   const name = usePersonName();
   const r = useRecord<Prop>('property', id);
@@ -172,7 +172,7 @@ export function ManageProperty() {
                   <tbody>
                     {d.properties.map((x) => (
                       <tr key={x.deed_no}>
-                        <th scope="row" dir="ltr">{x.deed_no}</th><td>{b(x.type)}</td><td>{[b(x.city), b(x.district)].join(t('mg_sep'))}</td><td>{t('mg_m2', { n: String(x.area_m2) })}</td><td>{x.share_percent}%</td>
+                        <th scope="row" dir="ltr">{x.deed_no}</th><td>{b(x.type)}</td><td>{list([b(x.city), b(x.district)], 'plain')}</td><td>{t('mg_m2', { n: String(x.area_m2) })}</td><td>{x.share_percent}%</td>
                         <td className="row-actions">
                           <button type="button" id={`edit-${x.deed_no}`} className="btn btn-secondary btn-small" disabled={r.busy} aria-label={t('mg_edit_named', { what: dLabel(x) })} onClick={() => editDeed(x)}>{t('mg_edit')}</button>
                           <button type="button" id={`del-${x.deed_no}`} className="btn btn-secondary btn-small" disabled={r.busy} aria-label={t('mg_remove_named', { what: dLabel(x) })}

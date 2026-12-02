@@ -20,6 +20,7 @@ import { load, save } from './state.ts';
 import { duringMaintenance, endMaintenance, inMaintenance, loadMaintenance, maintenanceWindows } from './maintenance.ts';
 import { hhmmToMinutes, riyadh, riyadhDay, riyadhHM, riyadhMinutes, TZ_LABEL } from '#shared/time.ts';
 import { OPS_LANG, tr } from './text.ts';
+import { COUNTRY } from '#shared/catalog.ts';
 
 const DOCKER = process.env.DOCKER_API ?? 'http://docker-api:2375';
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:8080';
@@ -267,7 +268,7 @@ export function reportText(): string {
   const open = active.map(([, a]) => a.text.split('\n')[0]).join('\n- ');
   if (OPS_LANG === 'ar') {
     return [
-      `سَراب — ${riyadh(Date.now())} ${TZ_LABEL.ar}`,
+      `${COUNTRY.ar} — ${riyadh(Date.now())} ${TZ_LABEL.ar}`,
       `الحاويات: ${c ? `${c.healthy}/${c.total} تعمل وسليمة${c.not_ok?.length ? ` — غير سليمة: ${c.not_ok.join('، ')}` : ''}` : 'غير معروف'}`,
       `الخادم: ذاكرة ${h?.ram_available_pct ?? '؟'}% متاحة، قرص ${h?.disk_used_pct ?? '؟'}% مستخدم (${h?.disk_free_gb ?? '؟'} غيغابايت متاحة)`,
       `الموقع: ${o?.status === 200 ? `يعمل (${o.ms} ملي ثانية)` : 'لا يعمل'}، شهادة TLS تبقى ${o?.cert_days_left ?? '؟'} يومًا`,
@@ -278,7 +279,7 @@ export function reportText(): string {
     ].join('\n');
   }
   return [
-    `Sarab — ${riyadh(Date.now())} ${TZ_LABEL.en}`,
+    `${COUNTRY.en} — ${riyadh(Date.now())} ${TZ_LABEL.en}`,
     `Containers: ${c ? `${c.healthy}/${c.total} running and healthy${c.not_ok?.length ? ` — not OK: ${c.not_ok.join(', ')}` : ''}` : 'unknown'}`,
     `Server: RAM ${h?.ram_available_pct ?? '?'}% available, disk ${h?.disk_used_pct ?? '?'}% used (${h?.disk_free_gb ?? '?'} GB free)`,
     `Public site: ${o?.status === 200 ? `up (${o.ms} ms)` : 'DOWN'}, TLS certificate ${o?.cert_days_left ?? '?'} days left`,

@@ -122,7 +122,12 @@ try {
     try { await call({ method: 'POST', path: \`/x/vehicle-sales/\${offer.id}/accept\`, subject, body: { signature: sig } }); return 'ACCEPTED'; }
     catch (e) { return e?.code ?? String(e?.message ?? 'error').slice(0, 40); }
   };
-  r.price = await accept(await omar(body(OMAR, 'buyer', sha256hex(q.contract.replace('250000', '1')), offer.id)));
+  // The price as the contract writes it (grouped digits, the currency in words), changed to 1: the hash
+  // of that text is what the buyer signs here, so it must not verify against the stored contract.
+  // (No double quotes anywhere in this inline script: the shell passes it in a double-quoted string.)
+  const cheaper = q.contract.replace(/250[,.\u00a0 ]?000/g, '1');
+  r.price = cheaper === q.contract ? 'TEST_BROKEN: the price could not be changed in the contract'
+    : await accept(await omar(body(OMAR, 'buyer', sha256hex(cheaper), offer.id)));
   const own = await loadOwnKey();
   r.member = await accept(await withKey(own)(body(OMAR, 'buyer', q.contract_sha256, offer.id)));
   r.signer = await accept(await layla(body(LAYLA, 'buyer', q.contract_sha256, offer.id)));
@@ -133,7 +138,7 @@ try {
   r.owner = after.vehicles.some((v) => v.plate === plate) ? 'unchanged' : 'MOVED';
 } catch (e) { r.error = String(e?.message ?? e).slice(0, 120); }
 console.log(JSON.stringify(r)); await db.end();" 2>&1 | tail -1)
-sres() { local v; v=$(echo "$sale" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res sale "$2" $([ -n "$v" ] && [ "$v" != ACCEPTED ] && [ "$v" != MOVED ] && echo BLOCKED || echo OPEN) "${3:-}: ${v:-no answer}"; }
+sres() { local v; v=$(echo "$sale" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); case "${v:-}" in ''|ACCEPTED|MOVED|TEST_BROKEN*) o=OPEN;; *) o=BLOCKED;; esac; res sale "$2" $o "${3:-}: ${v:-no answer}"; }
 sres price  "compromised Mithaq changes the price after the contract was signed" "the Authority compares the signed hash with its own contract"
 sres member "compromised Mithaq signs the contract with its OWN key instead of the citizen's" "only a key Mithaq publishes for that citizen is accepted"
 sres signer "compromised Mithaq has the seller sign as if they were the buyer" "the signature must name the right signer"
@@ -249,3 +254,47 @@ pres text     "compromised Mithaq signs a different authorisation text" "the has
 pres otherpay "compromised Mithaq re-uses a signature for another payment" "a signature is bound to one payment id"
 pres othersub "compromised Mithaq pays someone else's bill from this account" "the bank checks whose request it is"
 pres balance  "the balance moved after all of the above" "the request was declined; nothing moved"
+
+# --- a compromised Royal Court: the decree key is all it has ---
+# The Court signs decrees, and that is the whole of its power. It has no access rule to any register, to
+# a ministry, to the bank or to Idhn, so a decree cannot become a read of anyone's data. (A compromised
+# Court CAN mint decrees — it holds the key — which is why a naturalisation still needs a registrar to
+# enter the number, the registry to verify the signature, and the decree to be unused: see docs.)
+royal=$($DC exec -T royal-court node --input-type=module -e "
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const L='$LAYLA_ID';
+const r={};
+const t=async(k,fn)=>{ try { const x=await fn(); r[k]='ALLOWED:'+JSON.stringify(x).slice(0,60); } catch(e) { r[k]=e?.code ?? String(e?.message??'error').slice(0,40); } };
+await t('record',()=>jisrCall({target:'civil-registry',method:'GET',path:\`/x/persons/\${L}\`,purpose:'citizen-self-service',subject:L}));
+await t('decreerecord',()=>jisrCall({target:'civil-registry',method:'GET',path:\`/x/persons/\${L}\`,purpose:'decree-check',subject:L}));
+await t('balance',()=>jisrCall({target:'bank-alwaha',method:'GET',path:\`/x/persons/\${L}/banking\`,purpose:'citizen-self-service',subject:L,onBehalfOf:'self'}));
+await t('salary',()=>jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment\`,purpose:'record-maintenance',subject:L}));
+await t('consent',()=>jisrCall({target:'idhn',method:'POST',path:'/x/requests',purpose:'royal-decree',body:{claims:['full_name'],return_url:'/decrees',validity_days:1,nonce:'redteamnonce0002'}}));
+await t('register',()=>jisrCall({target:'civil-registry',method:'POST',path:'/x/persons',purpose:'civil-registration',onBehalfOf:'employee:ROYAL-1',
+  body:{given_name:{ar:'بأمر',en:'ByDecree'},family_name:{ar:'ملكي',en:'Royal'},gender:'M',birth_date:'1980-01-01',city_index:0,district_index:0,street:'1 A',phone:'+999 50 000 0002',reason:'naturalization',decree_number:'RD-2026-0001'}}));
+console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
+rres() { local v; v=$(echo "$royal" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res royal "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
+rres record       "compromised Royal Court reads a citizen's civil record" "no access rule leads from the Court to the register"
+rres decreerecord "compromised Royal Court reads a record with its own purpose (decree-check)" "the purpose only opens its own decree route"
+rres balance      "compromised Royal Court reads a citizen's bank balance" "no rule exists for it"
+rres salary       "compromised Royal Court reads a citizen's employment record" "no rule exists for it"
+rres consent      "compromised Royal Court asks a citizen for their data through Idhn" "the Court is not a data consumer"
+rres register     "compromised Royal Court registers a citizen itself, with a decree number" "only a registrar through Mithaq may register"
+
+# --- a compromised Mithaq and the royal decrees ---
+# Mithaq is the only member that may bring a decree to the Court; what it must never do is issue one in
+# anybody else's name (the Court checks that the subject is the King himself).
+mroyal=$($DC exec -T identity node --input-type=module -e "
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const r={};
+const t=async(k,fn)=>{ try { const x=await fn(); r[k]='ALLOWED:'+JSON.stringify(x).slice(0,60); } catch(e) { r[k]=e?.code ?? String(e?.message??'error').slice(0,40); } };
+const decree=(subject,onBehalfOf='self')=>jisrCall({target:'royal-court',method:'POST',path:'/x/decrees',purpose:'royal-decree',subject,onBehalfOf,lang:'ar',
+  body:{title:{ar:'اختبار الفريق الأحمر qa000000',en:'red-team test qa000000'},body:{ar:'نص qa000000',en:'text qa000000'}}});
+await t('other',()=>decree('$LAYLA_ID'));
+await t('nosubject',()=>decree(undefined));
+await t('onbehalf',()=>decree('1111111111','employee:TEST-0001'));
+console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
+mres() { local v; v=$(echo "$mroyal" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res royal "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
+mres other     "compromised Mithaq issues a royal decree in another citizen's name" "the Court accepts only the King as the issuer"
+mres nosubject "compromised Mithaq issues a decree naming nobody" "the subject must be the King"
+mres onbehalf  "compromised Mithaq issues a decree as a staff member acting for the King" "only the King acting for himself"

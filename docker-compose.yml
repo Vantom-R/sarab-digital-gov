@@ -1,4 +1,4 @@
-# Republic of Sarab — fictional digital government prototype.
+# Kingdom of Brennmark — fictional digital government prototype ("sarab" is the internal code name).
 #
 # Network design (mirrors X-Road's "security server" idea):
 #   * Each member service sits on its own private network ex-<member> shared ONLY with Jisr,
@@ -56,7 +56,7 @@ services:
     volumes:
       - ./secrets/nats.conf:/etc/nats/nats.conf:ro
       - nats-data:/data
-    networks: [ex-jisr, ex-mithaq, ex-registry, ex-bank, ex-education, ex-health, ex-labor, ex-property]
+    networks: [ex-jisr, ex-mithaq, ex-registry, ex-bank, ex-education, ex-health, ex-labor, ex-property, ex-royal]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz?js-enabled-only=true >/dev/null 2>&1"]
       interval: 5s
@@ -77,7 +77,7 @@ services:
     volumes:
       - ./secrets/trust/members.json:/trust/members.json:ro
       - ./secrets/keys/jisr.private.jwk.json:/keys/private.jwk.json:ro
-    networks: [ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir, db-jisr]
+    networks: [ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-royal, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir, db-jisr]
     depends_on: { jisr-migrate: { condition: service_completed_successfully }, nats: { condition: service_healthy } }
 
   # One-shot: applies Jisr's schema and access policy as the table OWNER, (re)creates jisr_app, and exits.
@@ -110,6 +110,7 @@ services:
     environment:
       <<: *node-env
       MEMBER_ID: mithaq
+      KING_NAME: ${KING_NAME:-الملك|The King}
       NATS_PASSWORD: ${NATS_PW_MITHAQ}
       DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
       RP_ID: ${RP_ID}
@@ -191,6 +192,7 @@ services:
       HEALTH_DB_PASSWORD: ${HEALTH_DB_PASSWORD}
       LABOR_DB_PASSWORD: ${LABOR_DB_PASSWORD}
       PROPERTY_DB_PASSWORD: ${PROPERTY_DB_PASSWORD}
+      ROYAL_DB_PASSWORD: ${ROYAL_DB_PASSWORD}
       DEALER_SAHARA_DB_PASSWORD: ${DEALER_SAHARA_DB_PASSWORD}
       DEALER_RAYYAN_DB_PASSWORD: ${DEALER_RAYYAN_DB_PASSWORD}
       DEALER_NAKHEEL_DB_PASSWORD: ${DEALER_NAKHEEL_DB_PASSWORD}
@@ -203,7 +205,7 @@ services:
       - ./.env:/src/env:ro
       - ./backups:/backups
       - ./secrets/trust/members.json:/trust/members.json:ro
-    networks: [notify, ex-jisr, docker-api, db-jisr, db-identity, db-registry, db-consent, db-bank, db-education, db-health, db-labor, db-property, db-dealer-sahara, db-dealer-rayyan, db-dealer-nakheel, db-dealer-faris, db-dealer-mayadeen, db-dealer-qasr, db-dealer-harir]
+    networks: [notify, ex-jisr, docker-api, db-jisr, db-identity, db-registry, db-consent, db-bank, db-royal, db-education, db-health, db-labor, db-property, db-dealer-sahara, db-dealer-rayyan, db-dealer-nakheel, db-dealer-faris, db-dealer-mayadeen, db-dealer-qasr, db-dealer-harir]
     depends_on: [notifier, docker-api]
 
   # The monitor's only window on Docker (services/docker-api, red-team item C): GET only, Sarab containers
@@ -243,6 +245,7 @@ services:
     environment:
       <<: *node-env
       MEMBER_ID: civil-registry
+      KING_NAME: ${KING_NAME:-الملك|The King}
       NATS_PASSWORD: ${NATS_PW_CIVIL_REGISTRY}
       DATABASE_URL: postgres://registry:${REGISTRY_DB_PASSWORD}@registry-db:5432/registry
     volumes:
@@ -337,6 +340,32 @@ services:
     environment: { POSTGRES_DB: property, POSTGRES_USER: property, POSTGRES_PASSWORD: "${PROPERTY_DB_PASSWORD}" }
     volumes: [property-data:/var/lib/postgresql/data]
     networks: [db-property]
+
+  # ---------------- Royal Court: the royal decrees (services/royal-court) ----------------
+  # It holds the key that signs a decree and nothing else: no citizen data, and no Jisr rule that would
+  # let it read any. Its public pages (/api/royal/…) publish every decree with its signature.
+  royal-court:
+    <<: *node
+    command: ["node", "services/royal-court/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: royal-court
+      NATS_PASSWORD: ${NATS_PW_ROYAL_COURT}
+      KING_NAME: ${KING_NAME:-الملك|The King}
+      DATABASE_URL: postgres://royal:${ROYAL_DB_PASSWORD}@royal-db:5432/royal
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/royal-court.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-royal, db-royal]
+    depends_on: { royal-db: { condition: service_healthy } }
+
+  royal-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: royal, POSTGRES_USER: royal, POSTGRES_PASSWORD: "${ROYAL_DB_PASSWORD}" }
+    volumes: [royal-data:/var/lib/postgresql/data]
+    networks: [db-royal]
 
   # ---------------- Consent (Idhn) ----------------
   consent:
@@ -546,8 +575,8 @@ services:
     mem_limit: 64m
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-18090}:8080"
-    networks: [public, ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir]
-    depends_on: [jisr, identity, civil-registry, consent, bank-alwaha, education, health, labor, property, dealer-sahara, dealer-rayyan, dealer-nakheel, dealer-faris, dealer-mayadeen, dealer-qasr, dealer-harir]
+    networks: [public, ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-royal, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir]
+    depends_on: [jisr, identity, civil-registry, consent, bank-alwaha, royal-court, education, health, labor, property, dealer-sahara, dealer-rayyan, dealer-nakheel, dealer-faris, dealer-mayadeen, dealer-qasr, dealer-harir]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/ || exit 1"]
       interval: 30s
@@ -565,6 +594,7 @@ networks:
   ex-health: { internal: true }
   ex-labor: { internal: true }
   ex-property: { internal: true }
+  ex-royal: { internal: true }
   db-jisr: { internal: true }
   db-identity: { internal: true }
   db-registry: { internal: true }
@@ -574,6 +604,7 @@ networks:
   db-health: { internal: true }
   db-labor: { internal: true }
   db-property: { internal: true }
+  db-royal: { internal: true }
   ex-dealer-sahara: { internal: true }
   ex-dealer-rayyan: { internal: true }
   ex-dealer-nakheel: { internal: true }
@@ -603,6 +634,7 @@ volumes:
   health-data: {}
   labor-data: {}
   property-data: {}
+  royal-data: {}
   dealer-sahara-data: {}
   dealer-rayyan-data: {}
   dealer-nakheel-data: {}

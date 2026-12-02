@@ -6,7 +6,8 @@ import { createDb, migrate, tx } from '#shared/db.ts';
 import { randomId } from '#shared/crypto.ts';
 import { initEvents, emitEvent, startOutboxPump, onEvents } from '#shared/events.ts';
 import { installJisrGuard, requireJisr } from '#shared/jisr.ts';
-import { population } from '#shared/seed.ts';
+import { population, personById } from '#shared/seed.ts';
+import { ROYAL_ID } from '#shared/royal.ts';
 import { healthFor } from '#shared/seed-ministries.ts';
 import { registerRecords } from './records.ts';
 import { HOSPITALS } from '#shared/records.ts';
@@ -29,6 +30,20 @@ if (n === 0) {
       }
     }
   });
+}
+
+// The King joined the population with the kingdom: his summary is added to an existing database too.
+{
+  const king = personById(ROYAL_ID);
+  if (king && !(await db.query('SELECT 1 FROM health_records WHERE national_id = $1', [ROYAL_ID])).rowCount) {
+    const h = healthFor(king);
+    await tx(db, async (c) => {
+      await c.query(
+        'INSERT INTO health_records (national_id, blood_type, allergies, chronic_conditions, primary_clinic, organ_donor) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (national_id) DO NOTHING',
+        [ROYAL_ID, h.blood_type, JSON.stringify(h.allergies), JSON.stringify(h.chronic_conditions), h.primary_clinic, h.organ_donor]);
+      for (const v of h.vaccinations) await c.query('INSERT INTO vaccinations (national_id, name, given_on) VALUES ($1,$2,$3)', [ROYAL_ID, v.name, v.date]);
+    });
+  }
 }
 
 const app = await createService({

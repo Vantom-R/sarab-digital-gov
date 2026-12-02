@@ -180,7 +180,7 @@ app.get('/api/bank/me', { schema: { tags: ['customer'], summary: 'The customer a
   const r = (await db.query('SELECT account_number, national_id, full_name, city, employment_status, income_bracket, opened_at, last_kyc_at, kyc_status, consent_id FROM customers WHERE account_number = $1', [acct])).rows[0];
   if (!r) return { customer: null, account: null, transactions: [] };
   // The money account of the same person (this bank's own record), if they have one.
-  const a = (await db.query("SELECT account_number, balance, currency FROM accounts WHERE national_id = $1 AND holder_kind = 'citizen'", [r.national_id])).rows[0] ?? null;
+  const a = (await db.query("SELECT account_number, balance, currency, unlimited, total_spent FROM accounts WHERE national_id = $1 AND holder_kind = 'citizen'", [r.national_id])).rows[0] ?? null;
   const { rows: txs } = a
     ? await db.query('SELECT at, direction, amount, balance_after, kind, description FROM transactions WHERE account_number = $1 ORDER BY at DESC, id DESC LIMIT 10', [a.account_number])
     : { rows: [] };
@@ -192,7 +192,7 @@ app.get('/api/bank/me', { schema: { tags: ['customer'], summary: 'The customer a
   const { national_id: _id, ...customer } = r;
   return {
     customer,
-    account: a ? { account_number: a.account_number, balance: Number(a.balance), currency: a.currency } : null,
+    account: a ? { account_number: a.account_number, balance: Number(a.balance), currency: a.currency, unlimited: a.unlimited === true, total_spent: Number(a.total_spent ?? 0) } : null,
     transactions: txs.map((t) => ({ ...t, amount: Number(t.amount), balance_after: Number(t.balance_after) })),
     pending_payments: waiting.map((w) => ({ id: w.id, payee: w.payee_member, payee_name: memberName(w.payee_member), amount: Number(w.amount), description: w.description, expires_at: w.expires_at })),
   };

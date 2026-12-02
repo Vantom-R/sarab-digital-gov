@@ -19,6 +19,8 @@ services:
     environment: { OPENAPI_CAPTURE: "1" }
   bank-alwaha:
     environment: { OPENAPI_CAPTURE: "1" }
+  royal-court:
+    environment: { OPENAPI_CAPTURE: "1" }
   dealer-sahara:
     environment: { OPENAPI_CAPTURE: "1" }
   dealer-rayyan:

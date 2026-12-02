@@ -20,6 +20,12 @@
 # registrations, the bank account with its balance, transactions, payment requests and loans, and whatever
 # a car dealership kept about a purchase in its own database - the Mithaq account with its passkeys, keys,
 # sessions, inbox and activation codes, and the parents' life event with the inbox messages it produced.
+# The King (packages/shared/src/royal.ts) is a seeded person, so he is never deleted. What the tests do
+# in his name IS undone: the royal decrees they published (found by the run tag in their text), and the
+# cars, payments and loans of the last hour — the Royal Treasury's total spent is recomputed from what
+# is left. A car bought as the King while clicking through the demo is removed the same way if a test
+# runs within the hour; everything older stays.
+#
 # Kept on purpose: Jisr's audit log. It is hash-chained, so deleting entries would break the chain;
 # the entries keep the (now retired) national IDs, and retired IDs are never given to anyone else.
 set -euo pipefail
@@ -40,6 +46,30 @@ case "$mode" in
          pat=""; age="true" ;;
   *) sed -n '2,8p' "$0" >&2; exit 2 ;;
 esac
+
+# ---- Royal demo state (see the header): decrees by tag, the King's own money and cars by age ----
+if [ -n "$pat" ]; then
+  KING=1111111111
+  royal_age=$([ "$mode" = all ] && echo true || echo "created_at > now() - interval '1 hour'")
+  q royal -v pat="$pat" <<<"DELETE FROM decrees WHERE title->>'en' ~ :'pat' OR title->>'ar' ~ :'pat' OR body->>'en' ~ :'pat' OR body->>'ar' ~ :'pat' OR coalesce(subject_name->>'en', '') ~ :'pat';" >/dev/null
+  q property -v king="$KING" <<<"BEGIN;
+    DELETE FROM record_changes WHERE national_id = :'king' AND action = 'vehicle.first_registered' AND at > now() - interval '1 hour';
+    CREATE TEMP TABLE royal_plates AS SELECT plate FROM first_registrations WHERE owner_id = :'king' AND $royal_age;
+    DELETE FROM first_registrations WHERE plate IN (SELECT plate FROM royal_plates);
+    DELETE FROM vehicles WHERE plate IN (SELECT plate FROM royal_plates);
+    COMMIT;" >/dev/null
+  q bank -v king="$KING" <<<"BEGIN;
+    DELETE FROM loans WHERE national_id = :'king' AND $royal_age;
+    DELETE FROM payment_requests WHERE payer_id = :'king' AND $royal_age;
+    DELETE FROM transactions WHERE account_number IN (SELECT account_number FROM accounts WHERE national_id = :'king') AND at > now() - interval '1 hour';
+    UPDATE accounts a SET total_spent = coalesce((SELECT sum(amount) FROM transactions t WHERE t.account_number = a.account_number AND t.direction = 'out'), 0)
+     WHERE a.national_id = :'king';
+    COMMIT;" >/dev/null
+  for slug in sahara rayyan nakheel faris mayadeen qasr harir; do
+    $DC exec -T "dealer-$slug-db" psql -U "dealer_$slug" -d "dealer_$slug" -v ON_ERROR_STOP=1 -qAt -v king="$KING" \
+      <<<"DELETE FROM purchases WHERE buyer_id = :'king' AND $royal_age;" >/dev/null
+  done
+fi
 
 if [ -n "$pat" ]; then
   # App devices the tests registered for seeded citizens (named with the run tag).

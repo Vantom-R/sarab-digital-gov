@@ -36,8 +36,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   national_id     text UNIQUE,                    -- citizens (NULL for a company account)
   member_id       text UNIQUE,                    -- companies: the Jisr member id of the business
   holder_name     jsonb NOT NULL,
-  balance         bigint NOT NULL DEFAULT 0 CHECK (balance >= 0),   -- Sarabi dinars
-  currency        text NOT NULL DEFAULT 'SRD',
+  balance         bigint NOT NULL DEFAULT 0 CHECK (balance >= 0),   -- Crowns
+  currency        text NOT NULL DEFAULT 'SRD',                      -- stored code (displayed as "Crowns" / "تاج")
   opened_at       timestamptz NOT NULL DEFAULT now()
 );
 
@@ -113,6 +113,13 @@ CREATE INDEX IF NOT EXISTS loans_person_idx ON loans (national_id, created_at DE
 -- At most one loan waiting for an answer, and at most one running loan, per person.
 CREATE UNIQUE INDEX IF NOT EXISTS loans_one_offered ON loans (national_id) WHERE status = 'offered';
 CREATE UNIQUE INDEX IF NOT EXISTS loans_one_active ON loans (national_id) WHERE status = 'active';
+
+-- The Royal Treasury (packages/shared/src/royal.ts): the King's own account. It is never short of
+-- money, so a payment from it is never refused for lack of funds; `balance` therefore stays 0 and what
+-- it has spent is added up in `total_spent`. Every movement is still written to `transactions` like any
+-- other account's (with balance_after 0: there is no balance to run down).
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS unlimited boolean NOT NULL DEFAULT false;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS total_spent bigint NOT NULL DEFAULT 0 CHECK (total_spent >= 0);
 
 -- Which generation of seeded accounts this database holds.
 CREATE TABLE IF NOT EXISTS bank_state (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());

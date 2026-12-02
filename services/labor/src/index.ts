@@ -8,7 +8,8 @@ import { loadOwnKey, randomId } from '#shared/crypto.ts';
 import { initEvents, emitEvent, startOutboxPump, onEvents } from '#shared/events.ts';
 import { issueSdJwt } from '#shared/sdjwt.ts';
 import { CREDENTIALS } from '#shared/catalog.ts';
-import { population } from '#shared/seed.ts';
+import { population, personById } from '#shared/seed.ts';
+import { ROYAL_ID } from '#shared/royal.ts';
 import { employmentFor, incomeBracket, incomeBracketCode } from '#shared/seed-ministries.ts';
 import { backfillJobs, registerRecords } from './records.ts';
 
@@ -33,6 +34,19 @@ if (n === 0) {
       }
     }
   });
+}
+
+// The King joined the population with the kingdom: his record is added to an existing database too.
+{
+  const king = personById(ROYAL_ID);
+  if (king && !(await db.query('SELECT 1 FROM employment WHERE national_id = $1', [ROYAL_ID])).rowCount) {
+    const e = employmentFor(king);
+    await db.query(
+      `INSERT INTO employment (national_id, status, status_name, employer_name, employer_sector, job_title, since, monthly_income, income_source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (national_id) DO NOTHING`,
+      [ROYAL_ID, e.status, e.status_name, e.employer?.name ?? null, e.employer?.sector ?? null, e.job_title, e.since, e.monthly_income, e.income_source],
+    );
+  }
 }
 
 await backfillJobs(db);
@@ -151,7 +165,7 @@ app.post('/x/credentials/employment', {
 
 // ---------------- Phase 3: child benefit, awarded automatically when a child is registered ----------------
 
-const CHILD_BENEFIT_SRD = 400;
+const CHILD_BENEFIT_CROWNS = 400;
 
 onEvents('labor-child-benefit', {
   'registry.person.born': async (e) => {
@@ -166,7 +180,7 @@ onEvents('labor-child-benefit', {
       const ins = await c.query(
         `INSERT INTO benefits (id, national_id, kind, child_id, monthly_amount, starts_on, reason) VALUES ($1,$2,'child_benefit',$3,$4,date_trunc('month', $5::date)::date,$6)
          ON CONFLICT (kind, child_id) DO NOTHING`,
-        [id, payee.national_id, national_id, CHILD_BENEFIT_SRD, child.birth_date,
+        [id, payee.national_id, national_id, CHILD_BENEFIT_CROWNS, child.birth_date,
           { ar: `إعانة طفل عن ${child.given_name.ar} — مُنحت تلقائيًا عند تسجيل الولادة`, en: `Child benefit for ${child.given_name.en} — awarded automatically when the birth was registered` }],
       );
       if (!ins.rowCount) return;
@@ -176,7 +190,7 @@ onEvents('labor-child-benefit', {
       );
       await emitEvent(c, 'labor.benefit.awarded', {
         subjects: [payee.national_id, national_id], correlationId: e.correlation_id, lang: e.lang,
-        data: { benefit_id: id, kind: 'child_benefit', child_id: national_id, payee_id: payee.national_id, monthly_amount: CHILD_BENEFIT_SRD },
+        data: { benefit_id: id, kind: 'child_benefit', child_id: national_id, payee_id: payee.national_id, monthly_amount: CHILD_BENEFIT_CROWNS },
       });
     });
   },

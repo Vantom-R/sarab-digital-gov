@@ -15,6 +15,7 @@ import { postDocument } from './notify.ts';
 import { riyadh, riyadhIn } from '#shared/time.ts';
 import { DEALERS } from '#shared/dealers.ts';
 import { OPS_LANG, tr } from './text.ts';
+import { COUNTRY } from '#shared/catalog.ts';
 
 export const DATABASES = [
   { name: 'jisr', host: 'jisr-db', env: 'JISR_DB_PASSWORD' },
@@ -26,6 +27,7 @@ export const DATABASES = [
   { name: 'health', host: 'health-db', env: 'HEALTH_DB_PASSWORD' },
   { name: 'labor', host: 'labor-db', env: 'LABOR_DB_PASSWORD' },
   { name: 'property', host: 'property-db', env: 'PROPERTY_DB_PASSWORD' },
+  { name: 'royal', host: 'royal-db', env: 'ROYAL_DB_PASSWORD' },
   // One database per car dealership (packages/shared/src/dealers.ts), each on its own private network.
   ...DEALERS.map((d) => ({ name: d.id.replace(/-/g, '_'), host: `${d.id}-db`, env: `${d.id.toUpperCase().replace(/-/g, '_')}_DB_PASSWORD` })),
 ] as const;
@@ -150,7 +152,7 @@ export async function runBackup(opts: { upload?: boolean } = {}): Promise<Backup
     if (opts.upload !== false) {
       for (const [i, p] of parts.entries()) {
         const caption = [
-          `${OPS_LANG === 'ar' ? 'سَراب' : 'Sarab'} — ${riyadhIn(manifest.created_at, OPS_LANG)}`,
+          `${COUNTRY[OPS_LANG]} — ${riyadhIn(manifest.created_at, OPS_LANG)}`,
           tr({ ar: `الجزء ${i + 1} من ${parts.length}`, en: `Part ${i + 1} of ${parts.length}` }),
           tr({ ar: `${DATABASES.length} قاعدة بيانات، ${rows} سجل، ومجلد secrets/`, en: `${DATABASES.length} databases, ${rows} rows, + secrets/` }),
           tr({ ar: `الحجم: ${(size / 1024 / 1024).toFixed(2)} ميغابايت`, en: `Size: ${(size / 1024 / 1024).toFixed(2)} MB` }),

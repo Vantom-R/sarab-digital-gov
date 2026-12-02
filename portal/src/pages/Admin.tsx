@@ -301,7 +301,7 @@ function Sessions({ setErrors }: { setErrors: SetErrors }) {
 }
 
 function ConsentRequests({ setErrors }: { setErrors: SetErrors }) {
-  const { t, b, fmtDate } = useI18n();
+  const { t, b, fmtDate, list } = useI18n();
   const errorText = useErrorText();
   const [requests, setRequests] = useState<ReqRow[] | null>(null);
   useEffect(() => { api<{ requests: ReqRow[] }>('/api/consent/requests').then((r) => setRequests(r.requests)).catch((e) => setErrors([errorText(e)])); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -316,7 +316,7 @@ function ConsentRequests({ setErrors }: { setErrors: SetErrors }) {
               <tr key={r.id}>
                 <td>{fmtDate(r.created_at, true)}</td>
                 <th scope="row">{b(r.client_name)}</th>
-                <td dir="ltr">{r.claims.join(', ')}</td>
+                <td dir="ltr">{list(r.claims, 'plain')}</td>
                 <td dir="ltr"><span className={`badge ${r.status === 'rejected_by_policy' || r.status === 'denied' ? 'badge-bad' : 'badge-ok'}`}>{r.status}</span></td>
                 <td dir="ltr">{r.reason ?? '—'}</td>
               </tr>
@@ -329,7 +329,7 @@ function ConsentRequests({ setErrors }: { setErrors: SetErrors }) {
 }
 
 function PolicyPage({ setErrors }: { setErrors: SetErrors }) {
-  const { t, b } = useI18n();
+  const { t, b, list } = useI18n();
   const errorText = useErrorText();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [policies, setPolicies] = useState<Policy[] | null>(null);
@@ -351,7 +351,7 @@ function PolicyPage({ setErrors }: { setErrors: SetErrors }) {
                   <th scope="row">{b(r.client_name)}</th>
                   <td>{b(r.target_name)}</td>
                   <td dir="ltr" className="mono">{r.method} {r.path_pattern}</td>
-                  <td dir="ltr">{r.purposes.join(', ')}</td>
+                  <td dir="ltr">{list(r.purposes, 'plain')}</td>
                   <td>{r.requires_consent ? t('yes') : t('no')}</td>
                   <td lang="en" dir="ltr">{r.description}</td>
                 </tr>
