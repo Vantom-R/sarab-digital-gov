@@ -172,6 +172,16 @@ export function employmentFor(p: SeedPerson): Employment {
   };
 }
 
+/** The bracket as a stable code, for a verifier that has to decide something (a bank's loan limit). */
+export type IncomeBracketCode = 'none' | 'under_5k' | '5k_10k' | '10k_20k' | 'over_20k';
+export function incomeBracketCode(monthly: number): IncomeBracketCode {
+  if (monthly <= 0) return 'none';
+  if (monthly < 5_000) return 'under_5k';
+  if (monthly < 10_000) return '5k_10k';
+  if (monthly < 20_000) return '10k_20k';
+  return 'over_20k';
+}
+
 /** Coarse bracket — a proof instead of the exact salary. */
 export function incomeBracket(monthly: number): Bilingual {
   if (monthly <= 0) return bi('لا يوجد دخل', 'No income');
@@ -249,6 +259,79 @@ export function assetsFor(p: SeedPerson): { vehicles: Vehicle[]; properties: Pro
     });
   }
   return { vehicles, properties };
+}
+
+
+// ---------------- Bank Al-Waha: balances and transaction history ----------------
+// The bank is a private company: these are ITS records, so they are generated from the bank's own
+// seed (rng(id, 'bank')) and never from the Ministry of Labor's salary figures — the bank does not know
+// anyone's salary. Some citizens can easily afford a new car, others cannot: that is the point of the
+// "not enough balance" case in the buying flow.
+
+export interface BankTransaction {
+  /** ISO timestamp */
+  at: string;
+  direction: 'in' | 'out';
+  amount: number;
+  kind: 'opening' | 'salary' | 'pension' | 'transfer' | 'rent' | 'groceries' | 'utilities' | 'fuel';
+  description: Bilingual;
+}
+export interface BankSeed { account_number: string; balance: number; transactions: BankTransaction[] }
+
+/** Balances of the documented personas, so the demos and the tests always tell the same story. */
+const PERSONA_BALANCE = (): Record<string, number> => ({
+  [personas().layla]: 38_000,    // employed, but a new car needs a loan
+  [personas().omar]: 2_800,      // cannot afford a car: the "payment refused" case
+  [personas().aminah]: 158_000,  // can pay for a car outright
+  [personas().saleh]: 96_000,
+});
+
+const monthsAgo = (n: number, day: number): string => {
+  const d = new Date();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - n);
+  d.setUTCDate(Math.min(day, 28));
+  d.setUTCHours(9, 0, 0, 0);
+  return d.toISOString();
+};
+
+/**
+ * This person's account at Bank Al-Waha, or null when they are not a customer (every minor, and about a
+ * fifth of the adults). The history is six months of ordinary movements and the balance is where they end.
+ */
+export function bankingFor(p: SeedPerson): BankSeed | null {
+  const age = ageOn(p.birth_date);
+  if (age < 18 || p.status !== 'alive') return null;
+  const r = rng(p.national_id, 'bank');
+  const forced = PERSONA_BALANCE()[p.national_id];
+  if (forced === undefined && r.chance(0.2)) return null;
+  const account_number = `SRB${r.int(10, 99)} WAHA ${r.int(1000, 9999)} ${r.int(1000, 9999)} ${r.int(1000, 9999)}`;
+  // A monthly income the BANK sees as deposits (it has no idea what the employer pays, only what arrives).
+  // For the documented personas it is derived from the balance they must end up with, so six months of
+  // ordinary movements plus an opening deposit add up to exactly that.
+  const cap = age >= 63 ? 9_000 : 15_000;
+  const monthly = forced !== undefined
+    ? Math.min(cap, Math.max(500, Math.round(forced / 8 / 50) * 50))
+    : age >= 63 ? r.int(5, 14) * 500 : r.int(0, 9) === 0 ? 0 : r.int(8, 50) * 500;
+  const kind: BankTransaction['kind'] = age >= 63 ? 'pension' : monthly ? 'salary' : 'transfer';
+  const label: Bilingual = kind === 'pension' ? bi('معاش تقاعدي شهري', 'Monthly pension')
+    : kind === 'salary' ? bi('راتب شهري', 'Monthly salary') : bi('تحويل من الأسرة', 'Family transfer');
+  const tx: BankTransaction[] = [];
+  const out = (at: string, amount: number, k: BankTransaction['kind'], d: Bilingual) => { if (amount > 0) tx.push({ at, direction: 'out', amount, kind: k, description: d }); };
+  for (let m = 5; m >= 0; m--) {
+    const income = monthly || r.int(2, 8) * 250;
+    tx.push({ at: monthsAgo(m, 1), direction: 'in', amount: income, kind, description: label });
+    out(monthsAgo(m, 3), Math.round(income * (r.int(20, 35) / 100) / 50) * 50, 'rent', bi('إيجار المنزل', 'Housing rent'));
+    out(monthsAgo(m, 9), r.int(3, 12) * 50, 'groceries', bi('بقالة ومشتريات', 'Groceries and shopping'));
+    out(monthsAgo(m, 17), r.int(1, 5) * 50, 'utilities', bi('كهرباء وماء', 'Electricity and water'));
+    out(monthsAgo(m, 23), r.int(1, 4) * 50, 'fuel', bi('وقود', 'Fuel'));
+  }
+  const net = tx.reduce((a, t) => a + (t.direction === 'in' ? t.amount : -t.amount), 0);
+  // Where they end up. The opening deposit is whatever makes the six months add up to that balance.
+  const target = forced ?? Math.max(1_500, Math.round((r.chance(0.25) ? r.int(120, 900) * 1000 : r.int(2, 90) * 1000) / 500) * 500);
+  const opening = Math.max(500, target - net);
+  tx.unshift({ at: monthsAgo(6, 15), direction: 'in', amount: opening, kind: 'opening', description: bi('رصيد افتتاحي', 'Opening balance') });
+  return { account_number, balance: opening + net, transactions: tx };
 }
 
 export const everyone = () => population();

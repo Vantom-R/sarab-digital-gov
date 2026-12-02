@@ -48,6 +48,17 @@ export const EVENT_TYPES: Record<string, EventType> = {
   'property.vehicle.sale.cancelled': { publisher: 'property', label: { ar: 'ألغى البائع عرض بيع مركبة', en: 'A seller cancelled a vehicle offer' } },
   'property.vehicle.sale.expired': { publisher: 'property', label: { ar: 'انتهت مهلة عرض بيع مركبة', en: 'A vehicle offer expired' } },
   'property.record.changed': { publisher: 'property', label: { ar: 'تغيّر سجل المركبات أو العقارات', en: 'Vehicle or property records changed' } },
+  // Buying a new car from a dealership: the Authority registers it to its FIRST owner.
+  'property.vehicle.first_registered': { publisher: 'property', label: { ar: 'سُجّلت مركبة جديدة لأول مالك لها', en: 'A new vehicle was registered to its first owner' } },
+  // Money at Bank Al-Waha. A private-sector member publishes facts about its OWN records; only Mithaq
+  // (the citizen's inbox and the news feed) and Jisr (the audit chain) listen.
+  'bank.payment.requested': { publisher: 'bank-alwaha', label: { ar: 'طلبت شركة دفعة من حسابك', en: 'A business asked for a payment from an account' } },
+  'bank.payment.completed': { publisher: 'bank-alwaha', label: { ar: 'نُفِّذ دفع من حساب بنكي', en: 'A payment was made from a bank account' } },
+  'bank.payment.declined': { publisher: 'bank-alwaha', label: { ar: 'رفض العميل طلب دفع', en: 'A customer declined a payment request' } },
+  'bank.payment.refused': { publisher: 'bank-alwaha', label: { ar: 'رُفض الدفع لعدم كفاية الرصيد', en: 'A payment was refused: not enough balance' } },
+  'bank.loan.approved': { publisher: 'bank-alwaha', label: { ar: 'وافق البنك على تمويل شخصي', en: 'The bank approved a personal loan' } },
+  'bank.loan.declined': { publisher: 'bank-alwaha', label: { ar: 'رفض البنك طلب تمويل', en: 'The bank declined a loan application' } },
+  'bank.loan.disbursed': { publisher: 'bank-alwaha', label: { ar: 'أُودع مبلغ التمويل في الحساب', en: 'A loan was paid into the account' } },
   'health.record.updated': { publisher: 'health', label: { ar: 'حُدّث الملف الصحي', en: 'A health record was updated' } },
   // Naming a newborn: the hospital reports the birth, the parents choose and confirm the name, then the
   // Civil Registry registers the child (registry.person.born).

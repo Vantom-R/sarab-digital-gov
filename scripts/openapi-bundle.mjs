@@ -6,8 +6,11 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:18090';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
-const PUBLIC = ['identity', 'consent', 'jisr', 'bank'];
-const ALL = [...PUBLIC, 'registry', 'education', 'health', 'labor', 'property'];
+// Every car dealership runs the same service under its own prefix (/api/dealer-<slug>/…), so one of
+// them stands for all of them in the public spec; the coverage report below checks each one.
+const DEALERS = ['sahara', 'rayyan', 'nakheel', 'faris', 'mayadeen', 'qasr', 'harir'].map((d) => `dealer-${d}`);
+const PUBLIC = ['identity', 'consent', 'jisr', 'bank', DEALERS[0]];
+const ALL = [...PUBLIC, 'registry', 'education', 'health', 'labor', 'property', ...DEALERS.slice(1)];
 const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
 
 if (process.argv.includes('--normalize')) {
@@ -61,6 +64,8 @@ const out = {
       '**Errors.** `{ "error": "<code>", "message": "…", "details"?: … }`. Responses marked "observed" were generated from the test suites (shape only).',
       '',
       'Ministry exchange APIs (`/x/…`) are internal (reachable only through Jisr); see each ministry\'s own docs, e.g. `/api/registry/docs`.',
+      '',
+      '**Car dealerships.** Every dealership serves the same routes under its own prefix: `/api/v1/dealer-<slug>/…` with `<slug>` one of ' + DEALERS.map((d) => d.replace('dealer-', '')).join(', ') + '. Only `' + DEALERS[0] + '` is listed below.',
     ].join('\n'),
   },
   servers: [{ url: ORIGIN }],

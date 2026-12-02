@@ -1,6 +1,6 @@
 // Ministry of Labor & Social Insurance. Source of truth for employment and income — and the
 // ISSUER of the employment credential (signed with Labor's own key, not Mithaq's).
-import type { JWK } from 'jose';
+import { SignJWT, type JWK } from 'jose';
 import { createService, start, httpError, S } from '#shared/http.ts';
 import { createDb, migrate, tx } from '#shared/db.ts';
 import { installJisrGuard, requireJisr, jisrCall } from '#shared/jisr.ts';
@@ -9,7 +9,7 @@ import { initEvents, emitEvent, startOutboxPump, onEvents } from '#shared/events
 import { issueSdJwt } from '#shared/sdjwt.ts';
 import { CREDENTIALS } from '#shared/catalog.ts';
 import { population } from '#shared/seed.ts';
-import { employmentFor, incomeBracket } from '#shared/seed-ministries.ts';
+import { employmentFor, incomeBracket, incomeBracketCode } from '#shared/seed-ministries.ts';
 import { backfillJobs, registerRecords } from './records.ts';
 
 const db = createDb();
@@ -87,6 +87,35 @@ app.get('/x/persons/:id/employment', {
   };
 });
 
+// A derived proof instead of data: "employed: yes/no" and the income BRACKET, signed by Labor for the
+// member that asked. A lender needs those two facts to decide; it does not need — and never gets — the
+// exact salary, which is why this route answers with a proof and not with the employment record.
+app.get('/x/persons/:id/employment-proof', {
+  schema: {
+    tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }],
+    summary: 'A signed "employed: yes/no" + income-bracket proof about a person (never the exact salary)',
+    params: idParam,
+    response: { 200: { type: 'object', properties: { national_id: { type: 'string' }, proof: { type: 'string', description: 'JWT (typ sarab-proof+jwt) signed by Labor: { sub, employed, income_bracket, income_bracket_label }' } } } },
+  },
+}, async (req) => {
+  const ctx = requireJisr(req);
+  const { id } = req.params as { id: string };
+  if (ctx.purpose !== 'loan-assessment' || ctx.subject !== id) throw httpError(403, 'forbidden', 'This route only answers a loan assessment about the declared person');
+  // Someone with no employment record at all is simply "not employed": the answer is still a yes/no.
+  const e = (await db.query('SELECT status, monthly_income FROM employment WHERE national_id = $1', [id])).rows[0]
+    ?? { status: 'none', monthly_income: 0 };
+  const proof = await new SignJWT({
+    employed: e.status === 'employed' || e.status === 'self_employed',
+    employment_status: e.status,
+    income_bracket: incomeBracketCode(e.monthly_income),
+    income_bracket_label: incomeBracket(e.monthly_income),
+  })
+    .setProtectedHeader({ alg: 'EdDSA', kid: own.kid, typ: 'sarab-proof+jwt' })
+    .setIssuer('labor').setSubject(id).setAudience(ctx.client).setIssuedAt().setExpirationTime('120s')
+    .sign(own.key);
+  return { national_id: id, proof };
+});
+
 app.post('/x/credentials/employment', {
   schema: {
     tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }],
@@ -103,7 +132,10 @@ app.post('/x/credentials/employment', {
   const okp = holder_jwk.kty === 'OKP' && holder_jwk.crv === 'Ed25519' && !!holder_jwk.x;            // cloud-wallet key
   const ec = holder_jwk.kty === 'EC' && holder_jwk.crv === 'P-256' && !!holder_jwk.x && !!holder_jwk.y; // device key (Phase 6)
   if (!(okp || ec) || 'd' in holder_jwk) throw httpError(400, 'bad_holder_key', 'holder_jwk must be a public Ed25519 or P-256 key');
-  const { e } = await load(national_id);
+  // Someone with no employment record is not a gap: the credential says "job-seeking, no income", which
+  // is exactly what a verifier (a bank opening an account) needs to know about them.
+  const e = (await db.query('SELECT * FROM employment WHERE national_id = $1', [national_id])).rows[0]
+    ?? { status: 'job_seeking', employer_name: null, monthly_income: 0 };
   const credential = await issueSdJwt({
     issuer: 'labor', issuerKid: own.kid, issuerKey: own.key, holderPublicJwk: holder_jwk, vct: CREDENTIALS.employment.vct, ttlSeconds: 600,
     claims: {

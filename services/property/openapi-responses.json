@@ -3656,6 +3656,274 @@
    "type": "object"
   }
  },
+ "POST /x/vehicles/first-registration": {
+  "200": {
+   "properties": {
+    "dealer": {
+     "properties": {
+      "ar": {
+       "type": "string"
+      },
+      "en": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ar",
+      "en"
+     ],
+     "type": "object"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "registration_expiry": {
+     "format": "date",
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "dealer",
+    "plate",
+    "registration_expiry",
+    "vehicle"
+   ],
+   "type": "object"
+  },
+  "201": {
+   "properties": {
+    "dealer": {
+     "properties": {
+      "ar": {
+       "type": "string"
+      },
+      "en": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ar",
+      "en"
+     ],
+     "type": "object"
+    },
+    "plate": {
+     "type": "string"
+    },
+    "registration_expiry": {
+     "format": "date",
+     "type": "string"
+    },
+    "vehicle": {
+     "properties": {
+      "body_type": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "color": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "days_left": {
+       "type": "integer"
+      },
+      "make": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "make_code": {
+       "type": "string"
+      },
+      "model": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "model_code": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "format": "date",
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "year": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "body_type",
+      "color",
+      "days_left",
+      "make",
+      "make_code",
+      "model",
+      "model_code",
+      "plate",
+      "registration_expiry",
+      "status",
+      "year"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "dealer",
+    "plate",
+    "registration_expiry",
+    "vehicle"
+   ],
+   "type": "object"
+  }
+ },
  "PUT /x/records/persons/:id/properties/:deed": {
   "200": {
    "properties": {

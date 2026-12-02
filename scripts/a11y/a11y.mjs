@@ -68,6 +68,9 @@ async function tabAudit(page, label, maxStops = 120) {
       const r = el.getBoundingClientRect();
       return {
         key: `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40)}"`,
+        // Where it is on the page: a real trap keeps focus on the SAME element, while a long list can
+        // hold several controls with the same name (one per row), which is not a trap.
+        at: `${Math.round(r.top)},${Math.round(r.left)}`,
         indicator: (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2) || cs.boxShadow !== 'none',
         visible: r.width > 0 && r.height > 0,
         inView: r.bottom > 0 && r.top < window.innerHeight,
@@ -76,8 +79,8 @@ async function tabAudit(page, label, maxStops = 120) {
     if (!f) break; // focus left the document → full cycle done
     stops++;
     // (a date input has several stops — day, month, year — inside one element; 6+ in a row is a trap)
-    if (f.key === last) { if (++same >= 5) { problems.push(`keyboard trap at ${f.key}`); break; } } else same = 0;
-    last = f.key;
+    if (`${f.key}@${f.at}` === last) { if (++same >= 5) { problems.push(`keyboard trap at ${f.key}`); break; } } else same = 0;
+    last = `${f.key}@${f.at}`;
     if (!f.visible) problems.push(`invisible focus stop: ${f.key}`);
     else if (!f.indicator && i > 0) problems.push(`no visible focus indicator: ${f.key}`); // stop 0 was focused by script (no :focus-visible)
     else if (!f.inView) problems.push(`focused element scrolled out of view: ${f.key}`);
@@ -308,6 +311,71 @@ if (await sellForm.count()) {
 } else {
   check('vehicle sales: the seller has a vehicle to offer', false, 'no sell form on the page');
 }
+
+// ---------- Car dealerships, and the citizen's bank account ----------
+// Nothing is bought and nothing is borrowed here: the showroom and the account page are audited, the
+// two refusal paths of a company's data request are driven (both are refused before any consent), and the
+// loan form is driven to its client-side error summary. No record changes.
+console.log('Car dealerships and the bank account (Arabic): showroom, refusals, balance, loan form');
+await page.goto(`${BASE}/dealers`);
+await page.getByRole('heading', { level: 1, name: 'معارض السيارات' }).waitFor();
+await page.waitForTimeout(800);
+await axe(page, 'dealerships list (ar)');
+await tabAudit(page, 'dealerships list');
+check('dealerships: each company is a card with a heading link, its city and its brands',
+  (await page.locator('.card-list li.card').count()) === 7 && (await page.getByRole('link', { name: 'معارض الصحراء للسيارات' }).count()) >= 1,
+  await page.locator('.card-list li.card').count());
+await snapshot(page, '14-dealers-ar');
+
+await page.goto(`${BASE}/dealers/harir`);
+await page.getByRole('heading', { level: 1 }).waitFor();
+await page.waitForTimeout(800);
+await axe(page, 'one dealership’s showroom (ar)');
+await tabAudit(page, 'showroom');
+check('showroom: the cars are a table with a caption, and each Buy button names the car and the price',
+  (await page.getByRole('table').count()) >= 1
+  && /شراء .+ بسعر .+دينار/.test((await page.getByRole('button', { name: /^شراء / }).first().getAttribute('aria-label')) ?? ''),
+  await page.getByRole('button', { name: /^شراء / }).first().getAttribute('aria-label'));
+check('showroom: the brand filter has a visible label', (await page.getByLabel('تصفية بالماركة').count()) === 1);
+const consoleBeforeDealer = consoleErrors.length;   // the two refusals below are answered 422 on purpose
+await page.getByRole('button', { name: 'جرّب: شركة تطلب تاريخ الميلاد والراتب' }).click();
+await page.locator('.result-bad').waitFor();
+check('showroom: a company asking for a birth date is refused, and the refusal takes focus',
+  await page.evaluate(() => document.activeElement?.tagName === 'H3'), await focusedInfo(page));
+await axe(page, 'showroom, refused data request (ar)');
+await page.getByRole('button', { name: 'جرّب: شركة تطلب بيانًا خارج قائمتها المعلنة' }).click();
+await page.waitForTimeout(800);
+check('showroom: a company asking for something outside its own declared list is refused too',
+  /own declared data list|قائمتها/i.test((await page.locator('.result-bad').textContent()) ?? ''), (await page.locator('.result-bad').textContent())?.slice(0, 160));
+await snapshot(page, '15-showroom-ar');
+consoleErrors.splice(consoleBeforeDealer);
+
+await page.goto(`${BASE}/citizen/banking`);
+await page.getByRole('heading', { level: 1, name: 'حسابي في بنك الواحة' }).waitFor();
+await page.waitForTimeout(900);
+await axe(page, 'my bank account (ar)');
+await tabAudit(page, 'my bank account');
+check('bank account: the account, payment requests, the loan and the history are separate labelled sections',
+  (await page.getByRole('region', { name: 'الحساب والرصيد' }).count()) === 1
+  && (await page.getByRole('region', { name: 'طلبات الدفع' }).count()) === 1
+  && (await page.getByRole('region', { name: 'التمويل الشخصي' }).count()) === 1
+  && (await page.getByRole('region', { name: 'آخر الحركات' }).count()) === 1);
+check('bank account: the balance is shown as an amount with its currency in words',
+  /دينار سرابي/.test((await page.getByRole('region', { name: 'الحساب والرصيد' }).textContent()) ?? ''));
+const loanApply = page.getByRole('button', { name: 'تقديم الطلب' });
+if (await loanApply.count()) {
+  await page.locator('#bk-amount').fill('7');          // below the minimum: refused in the browser, nothing is sent
+  await loanApply.click();
+  await page.locator('.error-summary').waitFor();
+  check('bank account: an impossible loan amount shows an error summary, focused, linking to the field',
+    (await page.evaluate(() => document.activeElement?.classList.contains('error-summary')))
+    && (await page.locator('.error-summary a[href="#bk-amount"]').count()) === 1, await focusedInfo(page));
+  await axe(page, 'my bank account, error summary (ar)');
+  await page.locator('#bk-amount').fill('');
+} else {
+  check('bank account: the loan form is on the page', false, 'no loan form');
+}
+await snapshot(page, '16-banking-ar');
 
 // ---------- Phase 3: inbox, life events, delegation ----------
 console.log('Citizen sub-navigation and inbox');
@@ -961,11 +1029,11 @@ console.log('Window title follows the language on every route');
   // Titles can hold a person's name or a plate; those are the same in both languages, so the check is:
   // Arabic text must appear in Arabic, and must NOT appear in English.
   const wrongLanguage = (title, lang) => (lang === 'ar' ? !ARABIC.test(title) : ARABIC.test(title));
-  const PUBLIC_ROUTES = ['/', '/login', '/activate', '/bank', '/bank/callback', '/no-such-page'];
+  const PUBLIC_ROUTES = ['/', '/login', '/activate', '/bank', '/bank/callback', '/dealers', '/dealers/harir', '/dealers/harir/callback', '/no-such-page'];
   // The last two carry an id that does not exist: the page shows its error, and the title must still be
   // the route's own title, in the right language.
   const CITIZEN_ROUTES = ['/citizen', '/citizen/inbox', '/citizen/life-events', '/citizen/delegations', '/citizen/vehicle-sales',
-    '/citizen/sign', '/citizen/acting/none', '/consent/none'];
+    '/citizen/banking', '/citizen/sign', '/citizen/acting/none', '/consent/none'];
   const STAFF_ROUTES = ['/counter', '/registry', '/births/report', '/manage', `/manage/${PERSONA.layla}`,
     `/manage/${PERSONA.layla}/civil`, `/manage/${PERSONA.layla}/education`, `/manage/${PERSONA.layla}/labor`,
     `/manage/${PERSONA.layla}/property`, `/manage/${PERSONA.layla}/health`,

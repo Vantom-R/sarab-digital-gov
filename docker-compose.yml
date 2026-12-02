@@ -56,7 +56,7 @@ services:
     volumes:
       - ./secrets/nats.conf:/etc/nats/nats.conf:ro
       - nats-data:/data
-    networks: [ex-jisr, ex-mithaq, ex-registry, ex-education, ex-health, ex-labor, ex-property]
+    networks: [ex-jisr, ex-mithaq, ex-registry, ex-bank, ex-education, ex-health, ex-labor, ex-property]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz?js-enabled-only=true >/dev/null 2>&1"]
       interval: 5s
@@ -77,7 +77,7 @@ services:
     volumes:
       - ./secrets/trust/members.json:/trust/members.json:ro
       - ./secrets/keys/jisr.private.jwk.json:/keys/private.jwk.json:ro
-    networks: [ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property, db-jisr]
+    networks: [ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir, db-jisr]
     depends_on: { jisr-migrate: { condition: service_completed_successfully }, nats: { condition: service_healthy } }
 
   # One-shot: applies Jisr's schema and access policy as the table OWNER, (re)creates jisr_app, and exits.
@@ -191,12 +191,19 @@ services:
       HEALTH_DB_PASSWORD: ${HEALTH_DB_PASSWORD}
       LABOR_DB_PASSWORD: ${LABOR_DB_PASSWORD}
       PROPERTY_DB_PASSWORD: ${PROPERTY_DB_PASSWORD}
+      DEALER_SAHARA_DB_PASSWORD: ${DEALER_SAHARA_DB_PASSWORD}
+      DEALER_RAYYAN_DB_PASSWORD: ${DEALER_RAYYAN_DB_PASSWORD}
+      DEALER_NAKHEEL_DB_PASSWORD: ${DEALER_NAKHEEL_DB_PASSWORD}
+      DEALER_FARIS_DB_PASSWORD: ${DEALER_FARIS_DB_PASSWORD}
+      DEALER_MAYADEEN_DB_PASSWORD: ${DEALER_MAYADEEN_DB_PASSWORD}
+      DEALER_QASR_DB_PASSWORD: ${DEALER_QASR_DB_PASSWORD}
+      DEALER_HARIR_DB_PASSWORD: ${DEALER_HARIR_DB_PASSWORD}
     volumes:
       - ./secrets:/src/secrets:ro
       - ./.env:/src/env:ro
       - ./backups:/backups
       - ./secrets/trust/members.json:/trust/members.json:ro
-    networks: [notify, ex-jisr, docker-api, db-jisr, db-identity, db-registry, db-consent, db-bank, db-education, db-health, db-labor, db-property]
+    networks: [notify, ex-jisr, docker-api, db-jisr, db-identity, db-registry, db-consent, db-bank, db-education, db-health, db-labor, db-property, db-dealer-sahara, db-dealer-rayyan, db-dealer-nakheel, db-dealer-faris, db-dealer-mayadeen, db-dealer-qasr, db-dealer-harir]
     depends_on: [notifier, docker-api]
 
   # The monitor's only window on Docker (services/docker-api, red-team item C): GET only, Sarab containers
@@ -358,6 +365,7 @@ services:
     environment:
       <<: *node-env
       MEMBER_ID: bank-alwaha
+      NATS_PASSWORD: ${NATS_PW_BANK_ALWAHA}
       DATABASE_URL: postgres://bank:${BANK_DB_PASSWORD}@bank-db:5432/bank
     volumes:
       - ./secrets/trust/members.json:/trust/members.json:ro
@@ -371,6 +379,164 @@ services:
     volumes: [bank-data:/var/lib/postgresql/data]
     networks: [db-bank]
 
+  # ---------------- Car dealerships (private companies; services/dealership) ----------------
+  # One container and one database per company. Each is its own Jisr member with its own key, sits on its
+  # own network shared only with Jisr, and reaches citizens' data only through Idhn (consent) and the bank
+  # and the Property Authority only through Jisr. Which company a container is comes from DEALER_ID.
+  dealer-sahara:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-sahara
+      DEALER_ID: sahara
+      DATABASE_URL: postgres://dealer_sahara:${DEALER_SAHARA_DB_PASSWORD}@dealer-sahara-db:5432/dealer_sahara
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-sahara.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-sahara, db-dealer-sahara]
+    depends_on: { dealer-sahara-db: { condition: service_healthy } }   # Sahara Motors: Toyota, Lexus
+
+  dealer-sahara-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_sahara, POSTGRES_USER: dealer_sahara, POSTGRES_PASSWORD: "${DEALER_SAHARA_DB_PASSWORD}" }
+    volumes: [dealer-sahara-data:/var/lib/postgresql/data]
+    networks: [db-dealer-sahara]
+
+  dealer-rayyan:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-rayyan
+      DEALER_ID: rayyan
+      DATABASE_URL: postgres://dealer_rayyan:${DEALER_RAYYAN_DB_PASSWORD}@dealer-rayyan-db:5432/dealer_rayyan
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-rayyan.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-rayyan, db-dealer-rayyan]
+    depends_on: { dealer-rayyan-db: { condition: service_healthy } }   # Al-Rayyan Motors: Hyundai, Kia, Genesis
+
+  dealer-rayyan-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_rayyan, POSTGRES_USER: dealer_rayyan, POSTGRES_PASSWORD: "${DEALER_RAYYAN_DB_PASSWORD}" }
+    volumes: [dealer-rayyan-data:/var/lib/postgresql/data]
+    networks: [db-dealer-rayyan]
+
+  dealer-nakheel:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-nakheel
+      DEALER_ID: nakheel
+      DATABASE_URL: postgres://dealer_nakheel:${DEALER_NAKHEEL_DB_PASSWORD}@dealer-nakheel-db:5432/dealer_nakheel
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-nakheel.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-nakheel, db-dealer-nakheel]
+    depends_on: { dealer-nakheel-db: { condition: service_healthy } }   # Nakheel Japanese Cars: Nissan, Honda, Mazda, Mitsubishi, Suzuki, Isuzu
+
+  dealer-nakheel-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_nakheel, POSTGRES_USER: dealer_nakheel, POSTGRES_PASSWORD: "${DEALER_NAKHEEL_DB_PASSWORD}" }
+    volumes: [dealer-nakheel-data:/var/lib/postgresql/data]
+    networks: [db-dealer-nakheel]
+
+  dealer-faris:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-faris
+      DEALER_ID: faris
+      DATABASE_URL: postgres://dealer_faris:${DEALER_FARIS_DB_PASSWORD}@dealer-faris-db:5432/dealer_faris
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-faris.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-faris, db-dealer-faris]
+    depends_on: { dealer-faris-db: { condition: service_healthy } }   # Al-Faris American Cars: Ford, Chevrolet, GMC, Cadillac, Dodge, Jeep, Tesla
+
+  dealer-faris-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_faris, POSTGRES_USER: dealer_faris, POSTGRES_PASSWORD: "${DEALER_FARIS_DB_PASSWORD}" }
+    volumes: [dealer-faris-data:/var/lib/postgresql/data]
+    networks: [db-dealer-faris]
+
+  dealer-mayadeen:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-mayadeen
+      DEALER_ID: mayadeen
+      DATABASE_URL: postgres://dealer_mayadeen:${DEALER_MAYADEEN_DB_PASSWORD}@dealer-mayadeen-db:5432/dealer_mayadeen
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-mayadeen.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-mayadeen, db-dealer-mayadeen]
+    depends_on: { dealer-mayadeen-db: { condition: service_healthy } }   # Mayadeen German Motors: Mercedes-Benz, BMW, Audi, Porsche, Volkswagen, Volvo
+
+  dealer-mayadeen-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_mayadeen, POSTGRES_USER: dealer_mayadeen, POSTGRES_PASSWORD: "${DEALER_MAYADEEN_DB_PASSWORD}" }
+    volumes: [dealer-mayadeen-data:/var/lib/postgresql/data]
+    networks: [db-dealer-mayadeen]
+
+  dealer-qasr:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-qasr
+      DEALER_ID: qasr
+      DATABASE_URL: postgres://dealer_qasr:${DEALER_QASR_DB_PASSWORD}@dealer-qasr-db:5432/dealer_qasr
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-qasr.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-qasr, db-dealer-qasr]
+    depends_on: { dealer-qasr-db: { condition: service_healthy } }   # Qasr Luxury Cars: Rolls-Royce, Bentley, Ferrari, Lamborghini, Maserati, Land Rover, Range Rover
+
+  dealer-qasr-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_qasr, POSTGRES_USER: dealer_qasr, POSTGRES_PASSWORD: "${DEALER_QASR_DB_PASSWORD}" }
+    volumes: [dealer-qasr-data:/var/lib/postgresql/data]
+    networks: [db-dealer-qasr]
+
+  dealer-harir:
+    <<: *node
+    command: ["node", "services/dealership/src/index.ts"]
+    mem_limit: 128m
+    environment:
+      <<: *node-env
+      MEMBER_ID: dealer-harir
+      DEALER_ID: harir
+      DATABASE_URL: postgres://dealer_harir:${DEALER_HARIR_DB_PASSWORD}@dealer-harir-db:5432/dealer_harir
+    volumes:
+      - ./secrets/trust/members.json:/trust/members.json:ro
+      - ./secrets/keys/dealer-harir.private.jwk.json:/keys/private.jwk.json:ro
+    networks: [ex-dealer-harir, db-dealer-harir]
+    depends_on: { dealer-harir-db: { condition: service_healthy } }   # Silk Road Motors: MG, Geely, Changan, Chery, Haval, Jetour, GAC, BYD
+
+  dealer-harir-db:
+    <<: *pg
+    mem_limit: 128m
+    environment: { POSTGRES_DB: dealer_harir, POSTGRES_USER: dealer_harir, POSTGRES_PASSWORD: "${DEALER_HARIR_DB_PASSWORD}" }
+    volumes: [dealer-harir-data:/var/lib/postgresql/data]
+    networks: [db-dealer-harir]
+
   # ---------------- Gateway: portal + public APIs (the only published port, 127.0.0.1 only) ----------------
   gateway:
     logging: *logging
@@ -380,8 +546,8 @@ services:
     mem_limit: 64m
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-18090}:8080"
-    networks: [public, ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property]
-    depends_on: [jisr, identity, civil-registry, consent, bank-alwaha, education, health, labor, property]
+    networks: [public, ex-jisr, ex-mithaq, ex-registry, ex-idhn, ex-bank, ex-education, ex-health, ex-labor, ex-property, ex-dealer-sahara, ex-dealer-rayyan, ex-dealer-nakheel, ex-dealer-faris, ex-dealer-mayadeen, ex-dealer-qasr, ex-dealer-harir]
+    depends_on: [jisr, identity, civil-registry, consent, bank-alwaha, education, health, labor, property, dealer-sahara, dealer-rayyan, dealer-nakheel, dealer-faris, dealer-mayadeen, dealer-qasr, dealer-harir]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/ || exit 1"]
       interval: 30s
@@ -408,6 +574,20 @@ networks:
   db-health: { internal: true }
   db-labor: { internal: true }
   db-property: { internal: true }
+  ex-dealer-sahara: { internal: true }
+  ex-dealer-rayyan: { internal: true }
+  ex-dealer-nakheel: { internal: true }
+  ex-dealer-faris: { internal: true }
+  ex-dealer-mayadeen: { internal: true }
+  ex-dealer-qasr: { internal: true }
+  ex-dealer-harir: { internal: true }
+  db-dealer-sahara: { internal: true }
+  db-dealer-rayyan: { internal: true }
+  db-dealer-nakheel: { internal: true }
+  db-dealer-faris: { internal: true }
+  db-dealer-mayadeen: { internal: true }
+  db-dealer-qasr: { internal: true }
+  db-dealer-harir: { internal: true }
   notify: { internal: true }
   egress: {}   # outbound internet, notifier only
   docker-api: { internal: true }   # ops ↔ read-only Docker API proxy
@@ -423,3 +603,10 @@ volumes:
   health-data: {}
   labor-data: {}
   property-data: {}
+  dealer-sahara-data: {}
+  dealer-rayyan-data: {}
+  dealer-nakheel-data: {}
+  dealer-faris-data: {}
+  dealer-mayadeen-data: {}
+  dealer-qasr-data: {}
+  dealer-harir-data: {}

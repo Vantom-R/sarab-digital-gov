@@ -6,6 +6,7 @@ import { randomId, trustList } from '#shared/crypto.ts';
 import { installJisrGuard, requireJisr, jisrCall } from '#shared/jisr.ts';
 import { requireSession } from '#shared/session.ts';
 import { CLAIMS, PURPOSES, SECTOR_POLICIES, claimByName } from '#shared/catalog.ts';
+import { DEALERS } from '#shared/dealers.ts';
 
 const db = createDb();
 await migrate(db, new URL('./schema.sql', import.meta.url));
@@ -22,8 +23,23 @@ for (const p of SECTOR_POLICIES) {
   );
 }
 
+// Each company's own declared list (dealers.ts): the regulator's list is the ceiling, this is what the
+// company said it needs. Synced on start-up, like the sector policies.
+for (const d of DEALERS) {
+  const beyond = d.needs.filter((c) => !(SECTOR_POLICIES.find((p) => p.sector === 'auto-retail')?.allowed_claims ?? []).includes(c));
+  if (beyond.length) throw new Error(`${d.id} declares claims outside the auto-retail regulator list: ${beyond.join(', ')}`);
+  await db.query(
+    `INSERT INTO company_policies (member, sector, name_ar, name_en, allowed_claims) VALUES ($1,'auto-retail',$2,$3,$4)
+     ON CONFLICT (member) DO UPDATE SET name_ar = EXCLUDED.name_ar, name_en = EXCLUDED.name_en, allowed_claims = EXCLUDED.allowed_claims, updated_at = now()`,
+    [d.id, d.name.ar, d.name.en, d.needs],
+  );
+}
+
 // Where each private-sector member may send the citizen back to (prevents open redirects).
-const RETURN_PREFIX: Record<string, string> = { 'bank-alwaha': '/bank/' };
+const RETURN_PREFIX: Record<string, string> = {
+  'bank-alwaha': '/bank/',
+  ...Object.fromEntries(DEALERS.map((d) => [d.id, `/dealers/${d.slug}/`])),
+};
 
 const app = await createService({
   prefix: 'consent',
@@ -83,12 +99,18 @@ app.post('/x/requests', {
     await insert('rejected_by_policy', uniqueClaims, 'No regulator policy for this sector');
     throw httpError(422, 'rejected_by_policy', 'No regulator policy exists for this sector', { request_id: id });
   }
-  const notAllowed = uniqueClaims.filter((c) => !policy.allowed_claims.includes(c));
+  // Two lists, both enforced: the regulator's for the sector, and the company's own declared one.
+  const company = (await db.query('SELECT * FROM company_policies WHERE member = $1', [ctx.client])).rows[0];
+  const beyondSector = uniqueClaims.filter((c) => !policy.allowed_claims.includes(c));
+  const beyondCompany = company ? uniqueClaims.filter((c) => !company.allowed_claims.includes(c)) : [];
+  const notAllowed = [...new Set([...beyondSector, ...beyondCompany])];
   const purposeOk = policy.allowed_purposes.includes(ctx.purpose);
   if (notAllowed.length || !purposeOk) {
-    const reason = notAllowed.length
-      ? `Not on the ${policy.regulator_en} allow-list: ${notAllowed.join(', ')}`
-      : `Purpose "${ctx.purpose}" is not allowed for sector ${member.sector}`;
+    const reason = beyondSector.length
+      ? `Not on the ${policy.regulator_en} allow-list: ${beyondSector.join(', ')}`
+      : beyondCompany.length
+        ? `Not on ${company.name_en}'s own declared data list: ${beyondCompany.join(', ')}`
+        : `Purpose "${ctx.purpose}" is not allowed for sector ${member.sector}`;
     await insert('rejected_by_policy', notAllowed, reason);
     throw httpError(422, 'rejected_by_policy', reason, {
       request_id: id,
@@ -238,9 +260,13 @@ app.post('/api/consent/consents/:id/revoke', { schema: { tags: ['citizen'], summ
 
 // ---------------- Transparency / admin ----------------
 
-app.get('/api/consent/policies', { schema: { tags: ['regulator'], summary: 'Sector allow-lists defined by regulators (public)' } }, async () => {
+app.get('/api/consent/policies', { schema: { tags: ['regulator'], summary: 'Sector allow-lists defined by regulators, and each company’s own declared list (public)' } }, async () => {
   const { rows } = await db.query('SELECT * FROM sector_policies ORDER BY sector');
-  return { policies: rows.map(policyView) };
+  const { rows: companies } = await db.query('SELECT * FROM company_policies ORDER BY member');
+  return {
+    policies: rows.map(policyView),
+    companies: companies.map((c) => ({ member: c.member, sector: c.sector, name: { ar: c.name_ar, en: c.name_en }, allowed_claims: c.allowed_claims.map(claimView) })),
+  };
 });
 
 app.get('/api/consent/requests', {

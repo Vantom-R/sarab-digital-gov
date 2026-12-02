@@ -301,6 +301,106 @@ buyer  → Mithaq POST /api/identity/me/vehicle-sales/<id>/accept               
   `.sale.expired` — each one to both parties' inbox and to the news feed, in the language of the person
   whose action caused it.
 
+## Buying a new car from a dealership (money, and a first registration)
+
+Three parties that trust each other no further than the rules allow: a private **dealership** (one service,
+one database, one key per company — `services/dealership`, configured by `DEALER_ID`), the private **bank**
+that holds the citizen's money, and the **Property & Vehicles Authority** that owns vehicle records.
+
+```
+citizen → dealer POST /api/dealer-<slug>/purchases { sku }            (the company's own web app)
+        → Jisr   POST idhn /x/requests  purpose vehicle-purchase
+                  Idhn checks TWO lists: the Trade & Consumer Authority's list for the sector
+                  (auto-retail) and the company's OWN declared list (dealers.ts needs[])
+                  → consent page → citizen approves → back to /dealers/<slug>/callback
+        → Jisr   GET idhn /x/consents/<id>/presentation   purpose vehicle-purchase (consent required)
+                  → SD-JWT proofs: full_name, national_id, age_over_18, address_full — verified
+                    cryptographically; age_over_18 ≠ true ⇒ refused, and no birth date exists anywhere
+        → Jisr   POST bank-alwaha /x/payments { payer_id, amount, description }  purpose vehicle-payment
+                  the answer is { payment_id, status: pending } — no balance, no account number
+                  bank → event bank.payment.requested → the citizen's inbox + news feed
+citizen → Mithaq POST /api/identity/me/payments/<id>/approve          (fresh sign-in needed)
+        → Jisr   GET bank-alwaha /x/persons/<id>/banking   purpose citizen-self-service
+                  → the bank's own authorisation TEXT + its hash
+        ← Mithaq signs it with the citizen's key (JWS, typ sarab-document-signature,
+                  claims: doc_sha256, payment_id, amount) and keeps it in their documents
+        → Jisr   POST bank-alwaha /x/payment-requests/<id>/approve { signature }
+                  bank: verifies the signature against the keys Mithaq publishes
+                        (Jisr GET mithaq /x/citizens/<id>/signing-keys, purpose signature-check),
+                        then ONE transaction: conditional debit (balance >= amount), credit the company,
+                        two transaction rows, status → paid, event bank.payment.completed
+                        → issues a RECEIPT: JWS typ sarab-payment-receipt+jwt, aud = the dealership
+bank    → Jisr   POST dealer-<slug> /x/payments/<id>/settled { receipt }   purpose vehicle-payment
+dealer  → Jisr   POST property /x/vehicles/first-registration { owner_id, make/model/year/colour,
+                   price, receipt }   purpose first-registration (consent required)
+                  Authority: is the caller a licensed dealership for THAT make? does the receipt verify
+                  (bank's signature, right payer, right payee, right amount)? is the model year in the
+                  catalog? is the buyer an adult (Jisr GET mithaq …/adulthood)?
+                  → allocates a plate, writes the vehicle with first_owner_id and a 3-year registration,
+                    first_registrations.payment_id UNIQUE → one payment, at most one car, ever
+                  → event property.vehicle.first_registered
+```
+
+* **The dealership's whole world** is five Jisr rules (ask Idhn, fetch the proofs, ask the bank for money,
+  ask how its own payment ended, have the car registered) plus the bank's one call back to it. There is no
+  rule by which it could read a balance, a salary, a birth date or anyone else's payment —
+  `make attack-demo` runs those attempts from inside a dealership container.
+* **Two allowed-data lists** are enforced, not one: the regulator caps the sector, and each company is held
+  to what it declared it needs (`company_policies` in Idhn). Both refusals happen before the citizen is
+  ever asked.
+* **The payee learns only whether it was paid.** Not the balance, and not why a payment failed: every
+  failure looks the same from outside (`not_paid`).
+* **Atomicity**: `UPDATE accounts SET balance = balance - $2 WHERE account_number = $1 AND balance >= $2`
+  inside the transaction that writes both transaction rows, with `CHECK (balance >= 0)` underneath, and a
+  single conditional `UPDATE payment_requests … WHERE status = 'pending'` deciding the request. Two
+  approvals at the same moment: exactly one wins.
+* **A payment request is only a request.** Any member with a rule may create one; nothing moves until the
+  citizen approves it with a fresh confirmation and their own signature, and an unanswered request expires
+  after 30 minutes.
+
+## Personal loans decided from proofs
+
+```
+citizen → Mithaq POST /api/identity/me/loans { amount, term_months }
+        → Jisr   POST bank-alwaha /x/loan-applications   purpose loan-application
+                  bank → Jisr GET mithaq /x/persons/<id>/adulthood      purpose adulthood-check
+                  bank → Jisr GET labor  /x/persons/<id>/employment-proof  purpose loan-assessment
+                         → JWS typ sarab-proof+jwt, aud bank-alwaha:
+                           { employed: true/false, income_bracket: '10k_20k', income_bracket_label }
+                  decision: not employed → declined · amount above the bracket's limit → declined
+                            under 18 → declined · no account here → declined · else → offered
+                  → event bank.loan.approved / bank.loan.declined
+citizen → Mithaq POST /api/identity/me/loans/<id>/accept   (fresh sign-in needed)
+        → signs the agreement (claims: doc_sha256, loan_id, amount)
+        → Jisr   POST bank-alwaha /x/loans/<id>/accept { signature }
+                  bank: verifies the signature, then ONE transaction: status → active, credit the
+                  account, write the transaction row, event bank.loan.disbursed
+```
+
+* The bank never sees the **exact salary**: the proof carries a yes/no and a bracket code, and there is no
+  rule that would let the bank read `/x/persons/<id>/employment` with any purpose. Both halves are tested
+  from inside the bank container (`make attack-demo`, `make redteam-inside`).
+* The brackets and their limits live in the bank (`LOAN_LIMIT` in `services/bank-alwaha/src/money.ts`):
+  no income → 0, under 5k → 25,000, 5–10k → 60,000, 10–20k → 150,000, over 20k → 400,000 SRD.
+* One offer and one running loan per person are database guarantees (partial unique indexes); an offer
+  nobody signs expires after 7 days.
+* The money is the citizen's to spend: nothing ties a loan to a purchase, and the bank and the dealership
+  never talk about the citizen beyond the one payment request.
+
+## Balances and transaction history
+
+* `accounts` (one per citizen, one per company), `transactions` (every movement with the running balance),
+  `payment_requests`, `loans` — all in the bank's own database, nowhere else.
+* The seeded citizens are long-standing customers: `bankingFor()` in `packages/shared/src/seed-ministries.ts`
+  generates six months of ordinary movements (salary or pension in, rent, shopping, utilities, fuel out) plus
+  an opening deposit, ending at a balance the generator fixes. The documented personas have fixed balances so
+  the demos always tell the same story: Layla 38,000 (needs a loan for a car), Omar 2,800 (cannot afford
+  one), Saleh 96,000, Aminah 158,000. The bank's figures are its own: they are generated from the bank's own
+  seed, never from the Ministry of Labor's salaries.
+* A citizen sees all of it only through Mithaq, on their own behalf (`GET /x/persons/<id>/banking`,
+  purpose `citizen-self-service`) — so every look is an audited exchange that appears in their own
+  "who accessed my data", exactly like a ministry read.
+
 ## The vehicle catalog (real makes and models)
 
 `packages/shared/src/vehicles.ts` is the single catalog: 39 real makes and 254 models with body type,

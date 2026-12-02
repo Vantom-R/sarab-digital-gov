@@ -4,8 +4,10 @@ import { api } from '../api.ts';
 import { hasKey, useI18n, type Bi, type Key } from '../i18n.tsx';
 import { ErrorSummary, type ErrorItem, PageTitle, useAnnounce } from '../a11y.tsx';
 import { useErrorText } from '../session.tsx';
+import { Link } from 'react-router';
 
 interface Customer { account_number: string; full_name: Bi; city: Bi | null; employment_status: string | null; income_bracket: Bi | null; opened_at: string; last_kyc_at: string; kyc_status: string }
+interface Money { account: { account_number: string; balance: number; currency: string } | null; transactions: { at: string; direction: 'in' | 'out'; amount: number; balance_after: number; kind: string; description: Bi }[]; pending_payments: { id: string; payee_name: Bi; amount: number; description: Bi; expires_at: string }[] }
 interface Rejection { message: string; details?: { regulator?: Bi; rejected_claims?: { name: string; label: Bi }[] } }
 
 export function Bank() {
@@ -14,13 +16,17 @@ export function Bank() {
   const errorText = useErrorText();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const [money, setMoney] = useState<Money | null>(null);
   const [errors, setErrors] = useState<ErrorItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [rejection, setRejection] = useState<Rejection | null>(null);
   const [kycMsg, setKycMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const rejRef = useRef<HTMLHeadingElement>(null);
 
-  const load = useCallback(() => api<{ customer: Customer | null }>('/api/bank/me').then((r) => setCustomer(r.customer)), []);
+  const load = useCallback(() => api<{ customer: Customer | null } & Money>('/api/bank/me').then((r) => {
+    setCustomer(r.customer);
+    setMoney({ account: r.account ?? null, transactions: r.transactions ?? [], pending_payments: r.pending_payments ?? [] });
+  }), []);
   useEffect(() => { load().catch(() => {}); }, [load]);
   useEffect(() => { if (rejection) rejRef.current?.focus(); }, [rejection]);
 
@@ -77,6 +83,28 @@ export function Bank() {
             <div><dt>{t('bankLastKyc')}</dt><dd>{fmtDate(customer.last_kyc_at, true)}</dd></div>
           </dl>
           {kycMsg && <p className={kycMsg.ok ? 'check-ok' : 'check-bad'}>{kycMsg.text}</p>}
+          {money?.account && (
+            <>
+              <h3>{t('bk_balance')}</h3>
+              <p className="lead"><strong>{t('bk_amount', { n: money.account.balance.toLocaleString('en-US') })}</strong></p>
+              {money.pending_payments.length > 0 && (
+                <div className="note" role="note">
+                  <p>{t('bankWaitingPayment', { payee: b(money.pending_payments[0]!.payee_name), amount: t('bk_amount', { n: money.pending_payments[0]!.amount.toLocaleString('en-US') }) })}</p>
+                  <p><Link to="/citizen/banking">{t('dl_goApprove')}</Link></p>
+                </div>
+              )}
+              {money.transactions.length > 0 && (
+                <>
+                  <h3>{t('bk_txHeading')}</h3>
+                  <ul className="plain-list">
+                    {money.transactions.slice(0, 5).map((x, i) => (
+                      <li key={i}>{fmtDate(x.at)} — {b(x.description)}: {x.direction === 'in' ? '+' : '−'}{t('bk_amount', { n: x.amount.toLocaleString('en-US') })}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
           <div className="actions">
             <button type="button" className="btn bank-btn" onClick={kycRefresh} disabled={busy}>{t('bankKycRefresh')}</button>
             <button type="button" className="btn btn-secondary" onClick={async () => { await api('/api/bank/me/forget', { method: 'POST', body: {} }); setCustomer(null); setKycMsg(null); }}>{t('bankForget')}</button>

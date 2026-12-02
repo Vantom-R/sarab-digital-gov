@@ -9,6 +9,7 @@ import { Login } from './pages/Login.tsx';
 import { Citizen } from './pages/Citizen.tsx';
 import { Consent } from './pages/Consent.tsx';
 import { Bank } from './pages/Bank.tsx';
+import { Dealers, Dealer, DealerCallback } from './pages/Dealers.tsx';
 import { BankCallback } from './pages/BankCallback.tsx';
 import { Admin } from './pages/Admin.tsx';
 import { Sign } from './pages/Sign.tsx';
@@ -17,6 +18,7 @@ import { Inbox } from './pages/Inbox.tsx';
 import { LifeEvents } from './pages/LifeEvents.tsx';
 import { Delegations } from './pages/Delegations.tsx';
 import { VehicleSales } from './pages/VehicleSales.tsx';
+import { Banking } from './pages/Banking.tsx';
 import { Acting } from './pages/Acting.tsx';
 import { Counter } from './pages/Counter.tsx';
 import { Registry } from './pages/Registry.tsx';
@@ -91,6 +93,7 @@ function Header() {
           <li><NavLink to="/" end>{t('navHome')}</NavLink></li>
           <li><NavLink to="/citizen">{t('navCitizen')}</NavLink></li>
           <li><NavLink to="/bank">{t('navBank')}</NavLink></li>
+          <li><NavLink to="/dealers">{t('navDealers')}</NavLink></li>
           <li><NavLink to="/counter">{t('navCounter')}</NavLink></li>
           <li><NavLink to="/registry">{t('navRegistry')}</NavLink></li>
           <li><NavLink to="/manage">{t('navManage')}</NavLink></li>
@@ -121,11 +124,15 @@ export function App() {
             <Route path="life-events" element={<LifeEvents />} />
             <Route path="delegations" element={<Delegations />} />
             <Route path="vehicle-sales" element={<VehicleSales />} />
+            <Route path="banking" element={<Banking />} />
             <Route path="acting/:id" element={<Acting />} />
           </Route>
           <Route path="/consent/:id" element={<RequireRole roles={['citizen']}><Consent /></RequireRole>} />
           <Route path="/bank" element={<Bank />} />
           <Route path="/bank/callback" element={<BankCallback />} />
+          <Route path="/dealers" element={<Dealers />} />
+          <Route path="/dealers/:slug" element={<Dealer />} />
+          <Route path="/dealers/:slug/callback" element={<DealerCallback />} />
           {/* Staff tools: employees, and the administrator (who has every staff permission). */}
           <Route path="/counter" element={<RequireRole roles={['employee', 'admin']}><Counter /></RequireRole>} />
           <Route path="/registry" element={<RequireRole roles={['employee', 'admin']}><Registry /></RequireRole>} />
@@ -152,6 +159,7 @@ export function App() {
           <a href="/api/jisr/docs" lang="en">Jisr</a>{' · '}
           <a href="/api/registry/docs" lang="en">Civil Registry</a>{' · '}
           <a href="/api/bank/docs" lang="en">Bank Al-Waha</a>{' · '}
+          <a href="/api/dealer-sahara/docs" lang="en">Sahara Motors (dealership)</a>{' · '}
           <a href="/api/jisr/events" lang="en">Event-bus policy (JSON)</a>
         </p>
       </footer>

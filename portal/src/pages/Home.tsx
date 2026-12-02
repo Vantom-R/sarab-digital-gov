@@ -21,6 +21,10 @@ export function Home() {
             <p>{t('homeBank')}</p>
           </li>
           <li className="card">
+            <h3><Link to="/dealers">{t('navDealers')}</Link></h3>
+            <p>{t('homeDealers')}</p>
+          </li>
+          <li className="card">
             <h3><Link to="/citizen/life-events">{t('navLifeEvents')}</Link></h3>
             <p>{t('homeLife')}</p>
           </li>

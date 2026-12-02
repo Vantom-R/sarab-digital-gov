@@ -5,18 +5,26 @@ import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { createService, start, httpError, HttpError } from '#shared/http.ts';
 import { createDb, migrate } from '#shared/db.ts';
 import { memberPublicKey, randomId, trustList } from '#shared/crypto.ts';
-import { jisrCall } from '#shared/jisr.ts';
+import { installJisrGuard, jisrCall } from '#shared/jisr.ts';
 import { verifySdJwtPresentation, parseDisclosure } from '#shared/sdjwt.ts';
 import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
+import { initEvents, startOutboxPump } from '#shared/events.ts';
+import { memberName, registerMoney, seedAccounts, startExpiry } from './money.ts';
 
 const db = createDb();
 await migrate(db, new URL('./schema.sql', import.meta.url));
+await initEvents(db);
+// Balances and six months of history for the citizens who bank here, and one account per business.
+await seedAccounts(db);
 
 const app = await createService({
   prefix: 'bank',
   title: 'Bank Al-Waha (fictional demo bank)',
   description: 'A private-sector relying party: opens accounts using only Mithaq identity + Idhn consent + selective-disclosure proofs. It never sees data the citizen did not approve.',
 });
+// The bank now has exchange routes of its own (money.ts): balances, payments and loans. Like every
+// member, it only accepts /x/* requests that carry a valid Jisr assertion — and signs every answer.
+await installJisrGuard(app);
 
 const ME = 'bank-alwaha';
 const FLOW_COOKIE = 'alwaha_flow';
@@ -140,12 +148,21 @@ app.post('/api/bank/onboarding/complete', {
     return { status: 'refused', reason: 'under_18', received_claims: c, not_received: notReceived, inspection };
   }
   const existing = (await db.query('SELECT * FROM customers WHERE national_id = $1', [c.national_id])).rows[0];
-  const account = existing?.account_number ?? accountNumber();
+  // Someone who already banks here keeps their account number (money.ts seeds long-standing customers).
+  const money = (await db.query("SELECT account_number FROM accounts WHERE national_id = $1 AND holder_kind = 'citizen'", [c.national_id])).rows[0];
+  const account = existing?.account_number ?? money?.account_number ?? accountNumber();
   await db.query(
     `INSERT INTO customers (account_number, national_id, full_name, city, consent_id, employment_status, income_bracket) VALUES ($1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (national_id) DO UPDATE SET full_name = EXCLUDED.full_name, city = EXCLUDED.city, consent_id = EXCLUDED.consent_id,
        employment_status = EXCLUDED.employment_status, income_bracket = EXCLUDED.income_bracket, last_kyc_at = now(), kyc_status = 'verified'`,
     [account, c.national_id, c.full_name, c.address_city ?? null, consent_id, c.employment_status ?? null, c.income_bracket ?? null],
+  );
+  // Opening an account also opens the money account it will hold: empty, until the customer pays
+  // something in. (The seeded customers in money.ts are people who have banked here for years.)
+  await db.query(
+    `INSERT INTO accounts (account_number, holder_kind, national_id, holder_name, balance) VALUES ($1,'citizen',$2,$3,0)
+     ON CONFLICT (national_id) DO NOTHING`,
+    [account, c.national_id, c.full_name],
   );
   await db.query("UPDATE onboardings SET status = 'completed', detail = $2 WHERE id = $1", [flow.id, { account }]);
   reply.clearCookie(FLOW_COOKIE, { path: '/api/bank' });
@@ -157,11 +174,28 @@ app.post('/api/bank/onboarding/complete', {
   };
 });
 
-app.get('/api/bank/me', { schema: { tags: ['customer'], summary: 'The customer account remembered in this browser (demo)' } }, async (req) => {
+app.get('/api/bank/me', { schema: { tags: ['customer'], summary: 'The customer account remembered in this browser (demo), with its balance and recent transactions' } }, async (req) => {
   const acct = req.cookies[CUSTOMER_COOKIE];
-  if (!acct) return { customer: null };
-  const r = (await db.query('SELECT account_number, full_name, city, employment_status, income_bracket, opened_at, last_kyc_at, kyc_status, consent_id FROM customers WHERE account_number = $1', [acct])).rows[0];
-  return { customer: r ?? null };
+  if (!acct) return { customer: null, account: null, transactions: [] };
+  const r = (await db.query('SELECT account_number, national_id, full_name, city, employment_status, income_bracket, opened_at, last_kyc_at, kyc_status, consent_id FROM customers WHERE account_number = $1', [acct])).rows[0];
+  if (!r) return { customer: null, account: null, transactions: [] };
+  // The money account of the same person (this bank's own record), if they have one.
+  const a = (await db.query("SELECT account_number, balance, currency FROM accounts WHERE national_id = $1 AND holder_kind = 'citizen'", [r.national_id])).rows[0] ?? null;
+  const { rows: txs } = a
+    ? await db.query('SELECT at, direction, amount, balance_after, kind, description FROM transactions WHERE account_number = $1 ORDER BY at DESC, id DESC LIMIT 10', [a.account_number])
+    : { rows: [] };
+  // Anything waiting for the customer: the bank's own page says so and points at Mithaq, which is where
+  // a fresh confirmation and the citizen's signing key live. The bank never approves a payment itself.
+  const { rows: waiting } = await db.query(
+    "SELECT id, payee_member, amount, description, expires_at FROM payment_requests WHERE payer_id = $1 AND status = 'pending' AND expires_at > now() ORDER BY created_at DESC LIMIT 5",
+    [r.national_id]);
+  const { national_id: _id, ...customer } = r;
+  return {
+    customer,
+    account: a ? { account_number: a.account_number, balance: Number(a.balance), currency: a.currency } : null,
+    transactions: txs.map((t) => ({ ...t, amount: Number(t.amount), balance_after: Number(t.balance_after) })),
+    pending_payments: waiting.map((w) => ({ id: w.id, payee: w.payee_member, payee_name: memberName(w.payee_member), amount: Number(w.amount), description: w.description, expires_at: w.expires_at })),
+  };
 });
 
 app.post('/api/bank/me/kyc-refresh', { schema: { tags: ['customer'], summary: 'Re-check KYC using the existing consent (fails once the citizen revokes it)' } }, async (req) => {
@@ -191,5 +225,9 @@ app.post('/api/bank/me/forget', { schema: { tags: ['customer'], summary: 'Forget
   reply.clearCookie(CUSTOMER_COOKIE, { path: '/api/bank' });
   return { ok: true };
 });
+
+registerMoney(app, db);
+startOutboxPump(db);
+startExpiry(db, app.log);
 
 await start(app);

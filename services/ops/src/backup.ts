@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import pg from 'pg';
 import { postDocument } from './notify.ts';
 import { riyadh, riyadhIn } from '#shared/time.ts';
+import { DEALERS } from '#shared/dealers.ts';
 import { OPS_LANG, tr } from './text.ts';
 
 export const DATABASES = [
@@ -25,6 +26,8 @@ export const DATABASES = [
   { name: 'health', host: 'health-db', env: 'HEALTH_DB_PASSWORD' },
   { name: 'labor', host: 'labor-db', env: 'LABOR_DB_PASSWORD' },
   { name: 'property', host: 'property-db', env: 'PROPERTY_DB_PASSWORD' },
+  // One database per car dealership (packages/shared/src/dealers.ts), each on its own private network.
+  ...DEALERS.map((d) => ({ name: d.id.replace(/-/g, '_'), host: `${d.id}-db`, env: `${d.id.toUpperCase().replace(/-/g, '_')}_DB_PASSWORD` })),
 ] as const;
 
 const OUT = process.env.BACKUP_DIR ?? '/backups';
@@ -62,7 +65,12 @@ function listFiles(dir: string, base = dir): string[] {
 
 export interface BackupResult { name: string; size: number; sha256: string; parts: { file: string; sha256: string; size: number }[]; databases: number; tables: number; rows: number; seconds: number }
 
-async function dumpDatabase(db: typeof DATABASES[number], file: string): Promise<Record<string, number>> {
+/**
+ * Dumps one database inside a repeatable-read snapshot, so the row counts, the dump and (for Jisr) the
+ * audit chain's head all describe the SAME instant. Reading the head afterwards from the live database
+ * would catch entries the dump does not contain, and the restore test would rightly call that a mismatch.
+ */
+async function dumpDatabase(db: typeof DATABASES[number], file: string): Promise<{ counts: Record<string, number>; head: { seq: number; hash: string } | null }> {
   const password = process.env[db.env];
   if (!password) throw new Error(`${db.env} missing`);
   const client = new pg.Client({ host: db.host, user: db.name, database: db.name, password });
@@ -71,9 +79,10 @@ async function dumpDatabase(db: typeof DATABASES[number], file: string): Promise
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const snapshot = (await client.query('SELECT pg_export_snapshot() AS s')).rows[0].s as string;
     const counts = Object.fromEntries((await client.query(COUNT_SQL)).rows.map((r) => [r.t, Number(r.n)]));
+    const h = db.name === 'jisr' ? (await client.query('SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1')).rows[0] : null;
     await run('pg_dump', ['-h', db.host, '-U', db.name, '-d', db.name, '-Fc', '-Z', '0', `--snapshot=${snapshot}`, '-f', file], { PGPASSWORD: password });
     await client.query('COMMIT');
-    return counts;
+    return { counts, head: h ? { seq: Number(h.seq), hash: h.hash as string } : null };
   } finally {
     await client.end().catch(() => {});
   }
@@ -91,17 +100,14 @@ export async function runBackup(opts: { upload?: boolean } = {}): Promise<Backup
     mkdirSync(join(content, 'db'), { recursive: true });
 
     const manifest: any = { format: 1, created_at: new Date().toISOString(), databases: {}, files: {}, notes: 'Telegram bot token removed from env on purpose (re-issue it with BotFather).' };
+    manifest.audit_head = null;
     for (const db of DATABASES) {
       const file = join(content, 'db', `${db.name}.dump`);
-      const tables = await dumpDatabase(db, file);
-      manifest.databases[db.name] = { tables, sha256: await sha256File(file) };
+      const { counts, head } = await dumpDatabase(db, file);
+      manifest.databases[db.name] = { tables: counts, sha256: await sha256File(file) };
+      // The audit chain's head as of Jisr's own snapshot (the restore test re-verifies against it).
+      if (head) manifest.audit_head = head;
     }
-    // The audit chain's head at backup time (the restore test re-verifies the whole chain against it).
-    const jisr = new pg.Client({ host: 'jisr-db', user: 'jisr', database: 'jisr', password: process.env.JISR_DB_PASSWORD });
-    await jisr.connect();
-    const head = (await jisr.query('SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1')).rows[0];
-    await jisr.end();
-    manifest.audit_head = head ? { seq: Number(head.seq), hash: head.hash } : null;
 
     cpSync(join(SRC, 'secrets'), join(content, 'secrets'), { recursive: true });
     const env = readFileSync(join(SRC, 'env'), 'utf8').split('\n').filter((l) => !ENV_EXCLUDE.test(l)).join('\n');

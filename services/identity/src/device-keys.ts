@@ -27,6 +27,7 @@ import { CLAIMS, CREDENTIALS } from '#shared/catalog.ts';
 import { readCivilRecord, claimsFromRecord } from './citizen.ts';
 import { prepareDelegation, storeDelegation } from './delegations.ts';
 import { completeSaleCeremony, prepareSaleCeremony, type SalePrepared } from './vehicle-sales.ts';
+import { completeBankingCeremony, prepareBankingCeremony, type BankingPrepared } from './banking.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
@@ -153,12 +154,12 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
   // ---- Ceremonies ----
   app.post('/api/identity/me/ceremonies', {
     schema: {
-      tags, security: [{ session: [] }], summary: 'Prepare a device-signed action: document | mandate | sale | wallet',
-      body: { type: 'object', required: ['purpose', 'input'], properties: { purpose: { type: 'string', enum: ['document', 'mandate', 'sale', 'wallet'] }, input: { type: 'object', additionalProperties: true } } },
+      tags, security: [{ session: [] }], summary: 'Prepare a device-signed action: document | mandate | sale | banking | wallet',
+      body: { type: 'object', required: ['purpose', 'input'], properties: { purpose: { type: 'string', enum: ['document', 'mandate', 'sale', 'banking', 'wallet'] }, input: { type: 'object', additionalProperties: true } } },
     },
   }, async (req) => {
     const s = await requireSession(req, ['citizen']);
-    const { purpose, input } = req.body as { purpose: 'document' | 'mandate' | 'sale' | 'wallet'; input: any };
+    const { purpose, input } = req.body as { purpose: 'document' | 'mandate' | 'sale' | 'banking' | 'wallet'; input: any };
     const k = await deviceKey(db, s.sub);
     let payload: Record<string, unknown>;
     if (purpose === 'document') {
@@ -169,6 +170,11 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
       // device signs exactly its hash (services/identity/src/vehicle-sales.ts).
       const p = await prepareSaleCeremony(db, s, requestLang(req), input ?? {});
       payload = { ...p.payload, _prepared: { sale: p.prepared } };
+    } else if (purpose === 'banking') {
+      // Approving a payment or accepting a loan: the bank writes the authorisation, and the device signs
+      // exactly its hash together with the amount (services/identity/src/banking.ts).
+      const p = await prepareBankingCeremony(db, s, requestLang(req), input ?? {});
+      payload = { ...p.payload, _prepared: { banking: p.prepared } };
     } else if (purpose === 'mandate') {
       const p = await prepareDelegation(db, { grantor: s.sub, grantorName: s.name, delegate: String(input.delegate_id ?? '').trim(), scopes: input.scopes ?? [], days: Math.min(365, Math.max(1, Number(input.days) || 90)), via: 'portal', lang: requestLang(req) });
       payload = { ...p.mandate, _prepared: { id: p.id, delegateName: p.delegateName, validUntil: p.validUntil, scopes: input.scopes, delegate: String(input.delegate_id).trim() } };
@@ -209,6 +215,10 @@ export function registerDeviceKeys(app: FastifyInstance, db: Db): void {
     if (purpose === 'sale') {
       await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);
       return completeSaleCeremony(db, s, requestLang(req), prepared.sale as SalePrepared, jws!, payload);
+    }
+    if (purpose === 'banking') {
+      await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);
+      return completeBankingCeremony(db, s, requestLang(req), prepared.banking as BankingPrepared, jws!, payload);
     }
     if (purpose === 'mandate') {
       await verifyDeviceJws(jws ?? '', k.public_jwk, payloadJson);

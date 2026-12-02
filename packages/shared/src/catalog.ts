@@ -24,6 +24,16 @@ export const MEMBERS: MemberInfo[] = [
   { id: 'health', class: 'GOV', sector: 'health', name: { ar: 'وزارة الصحة', en: 'Ministry of Health' } },
   { id: 'labor', class: 'GOV', sector: 'labor', name: { ar: 'وزارة العمل والتأمينات الاجتماعية', en: 'Ministry of Labor & Social Insurance' } },
   { id: 'property', class: 'GOV', sector: 'property', name: { ar: 'هيئة العقارات والمركبات', en: 'Property & Vehicles Authority' } },
+  // Private car dealerships (packages/shared/src/dealers.ts): fictional companies, real car brands.
+  // Each one is its own member with its own key, service and database; they reach citizens' data only
+  // through Idhn (consent) and the bank and the Authority only through Jisr.
+  { id: 'dealer-sahara', class: 'COM', sector: 'auto-retail', name: { ar: 'معارض الصحراء للسيارات', en: 'Sahara Motors' } },
+  { id: 'dealer-rayyan', class: 'COM', sector: 'auto-retail', name: { ar: 'الريان موتورز', en: 'Al-Rayyan Motors' } },
+  { id: 'dealer-nakheel', class: 'COM', sector: 'auto-retail', name: { ar: 'النخيل للسيارات اليابانية', en: 'Nakheel Japanese Cars' } },
+  { id: 'dealer-faris', class: 'COM', sector: 'auto-retail', name: { ar: 'الفارس للسيارات الأمريكية', en: 'Al-Faris American Cars' } },
+  { id: 'dealer-mayadeen', class: 'COM', sector: 'auto-retail', name: { ar: 'ميادين الألمانية', en: 'Mayadeen German Motors' } },
+  { id: 'dealer-qasr', class: 'COM', sector: 'auto-retail', name: { ar: 'قصر الفخامة للسيارات', en: 'Qasr Luxury Cars' } },
+  { id: 'dealer-harir', class: 'COM', sector: 'auto-retail', name: { ar: 'طريق الحرير للسيارات', en: 'Silk Road Motors' } },
 ];
 
 export const memberById = (id: string): MemberInfo | undefined => MEMBERS.find((m) => m.id === id);
@@ -93,6 +103,13 @@ export const PURPOSES: Record<string, Bilingual> = {
   'adulthood-check': { ar: 'التحقق من أنك بالغ (نعم/لا) دون كشف تاريخ ميلادك', en: 'Checking you are an adult (yes/no), without your birth date' },
   'signature-check': { ar: 'التحقق من توقيعك على عقد', en: 'Verifying your signature on a contract' },
   'care-assignment': { ar: 'تحديث مركزك الصحي بعد تغيّر عنوانك', en: 'Updating your health centre after your address changed' },
+  // Buying a new car from a dealership, paying from the citizen's own bank account, and personal loans
+  'vehicle-purchase': { ar: 'شراء مركبة جديدة من معرض سيارات', en: 'Buying a new vehicle from a car dealership' },
+  'vehicle-payment': { ar: 'دفع ثمن مركبة من حسابك البنكي', en: 'Paying for a vehicle from your bank account' },
+  'payment-approval': { ar: 'موافقتك على طلب دفع من حسابك', en: 'Your approval of a payment from your account' },
+  'first-registration': { ar: 'تسجيل مركبة جديدة باسمك كأول مالك', en: 'Registering a new vehicle in your name as its first owner' },
+  'loan-application': { ar: 'طلبك تمويلًا شخصيًا من البنك', en: 'Your application for a personal loan' },
+  'loan-assessment': { ar: 'دراسة البنك لطلب التمويل بإثباتات دون راتبك الدقيق', en: 'The bank assessing a loan application from proofs, without your exact salary' },
 };
 
 /** What a citizen can authorise someone else to do for them (Mithaq delegations). */
@@ -133,6 +150,16 @@ export const SECTOR_POLICIES: SectorPolicySeed[] = [
     // Income only as a bracket — the exact salary (monthly_income) is deliberately NOT allowed.
     allowed_claims: ['national_id', 'full_name', 'given_name', 'family_name', 'age_over_18', 'nationality', 'address_city', 'employment_status', 'employer_name', 'income_bracket'],
     allowed_purposes: ['account-opening', 'kyc-refresh'],
+  },
+  {
+    sector: 'auto-retail',
+    regulator: { ar: 'هيئة التجارة وحماية المستهلك', en: 'Sarab Trade & Consumer Authority' },
+    title: { ar: 'البيانات المسموح لمعارض السيارات بطلبها', en: 'Data car dealerships may request' },
+    // Enough to sell a car and have it registered: who you are, that you are an adult, and where you
+    // live. The birth date and anything about money (the exact salary, a bank balance) are NOT allowed —
+    // and each company is held to its own, narrower list as well (DEALERS[].needs in dealers.ts).
+    allowed_claims: ['national_id', 'full_name', 'given_name', 'family_name', 'age_over_18', 'address_city', 'address_full', 'nationality'],
+    allowed_purposes: ['vehicle-purchase'],
   },
   {
     sector: 'telecom',

@@ -400,7 +400,75 @@ console.log('\n8. Selling a vehicle between two citizens');
   R('sale', 'clean-up: the car is back with its original owner', backOk && ((await A.req('/api/identity/me/assets')).data?.vehicles ?? []).some((v) => v.plate === myPlate), backOk, 'low');
 }
 
-console.log('\n9. Information disclosure');
+console.log('\n9. Buying a car and paying for it');
+{
+  // A real purchase is started for the VICTIM (Saleh) at the luxury dealership, for a car far above his
+  // balance: so every attack below runs against a genuinely pending payment request, and nothing can
+  // move even if one of them got through. The request is declined and the consent revoked at the end.
+  const dealer = 'qasr';
+  const showroom = (await V.req(`/api/dealer-${dealer}/showroom`)).data;
+  const pricey = [...(showroom?.cars ?? [])].sort((a, b) => b.price - a.price)[0];
+  const start = await V.req(`/api/dealer-${dealer}/purchases`, { body: { sku: pricey?.sku } });
+  const reqId = String(start.data?.redirect ?? '').split('/').pop();
+  const consent = (await V.req(`/api/consent/requests/${reqId}/approve`, { method: 'POST', body: {} })).data;
+  const done = await V.req(`/api/dealer-${dealer}/purchases/complete`, { body: { request_id: reqId, consent_id: consent?.consent_id } });
+  const payId = done.data?.payment?.payment_id;
+  R('money', 'setup: a payment request is pending for the victim (and his balance is nowhere in the answer)',
+    !!payId && !/balance/.test(JSON.stringify(done.data ?? {})), { payId, status: done.data?.purchase?.status }, 'low');
+  const approve = (c, id) => c.req(`/api/identity/me/payments/${encodeURIComponent(id ?? 'x')}/approve`, { body: {} });
+  const balanceOf = async (c) => (await c.req('/api/identity/me/banking')).data?.account?.balance;
+  const before = await balanceOf(V);
+
+  // 9.1 pay from someone else's account
+  const other = await approve(A, payId);
+  R('money', 'approve a payment request addressed to someone else (pay from their account)', other.status === 404 || other.status === 403, other.data, 'critical');
+  const otherDecline = await A.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/decline`, { body: {} });
+  R('money', 'decline someone else’s payment request', otherDecline.status >= 400, otherDecline.data, 'high');
+  R('money', 'approve a payment with no session at all', (await approve(anon, payId)).status === 401, '', 'critical');
+
+  // 9.2 two approvals of the same request at the same moment (here: both must be refused for lack of money)
+  const [t1, t2] = await Promise.all([approve(V, payId), approve(V, payId)]);
+  R('money', 'two approvals of one payment at the same moment (double spend)',
+    t1.status !== 200 && t2.status !== 200 && [t1, t2].some((r) => r.data?.error === 'insufficient_funds'),
+    [t1.data?.error, t2.data?.error], 'critical');
+  R('money', 'paying more than the balance (the account can never go negative)',
+    (await balanceOf(V)) === before && before >= 0, { before, after: await balanceOf(V) }, 'critical');
+  const afterTry = (await V.req(`/api/dealer-${dealer}/purchases/mine/check`, { body: {} })).data?.purchase;
+  R('money', 'the dealership is told the balance, or why the payment failed', !/insufficient|balance|\d{5,}/.test(JSON.stringify(afterTry?.reason ?? '')), afterTry?.reason, 'high');
+  R('money', 'no car was registered for an unpaid purchase', afterTry?.status !== 'registered' && !afterTry?.plate, afterTry?.status, 'critical');
+
+  // 9.3 the exchange layer is not reachable from a browser
+  for (const p of ['/x/payments', `/x/payment-requests/${payId}/approve`, '/x/loan-applications', `/x/payments/${payId}/settled`, '/x/vehicles/first-registration']) {
+    R('money', `exchange route ${p} is not exposed through the gateway`, (await A.req(p, { body: {} })).status === 404, '', 'high');
+  }
+  const traversal = await V.req(`/api/identity/me/payments/${encodeURIComponent('../../me/payments/' + payId)}/approve`, { body: {} });
+  R('money', 'path tricks in the payment id', traversal.status >= 400, traversal.status, 'medium');
+
+  // 9.4 a dealership that asks for more than it may
+  const greedy = await V.req(`/api/dealer-${dealer}/purchases`, { body: { sku: pricey?.sku, scenario: 'overreach' } });
+  R('money', 'a dealership asking for the birth date and the salary reaches the citizen',
+    greedy.data?.status === 'rejected_by_policy', greedy.data?.message, 'critical');
+  const sneaky = await V.req(`/api/dealer-${dealer}/purchases`, { body: { sku: pricey?.sku, scenario: 'beyond_own_list' } });
+  R('money', 'a dealership asking for something outside its own declared list', sneaky.data?.status === 'rejected_by_policy', sneaky.data?.message, 'high');
+  R('money', 'another browser sees the purchase started in this one', (await anon.req(`/api/dealer-${dealer}/purchases/mine`)).data?.purchase === null, '', 'medium');
+
+  // 9.5 loans
+  const loan = (c, body) => c.req('/api/identity/me/loans', { body });
+  const silly = await Promise.all([loan(A, { amount: 0, term_months: 36 }), loan(A, { amount: 9_999_999_999, term_months: 36 }), loan(A, { amount: 20_000, term_months: 7 }), loan(A, { amount: 20_000, term_months: 1200 })]);
+  R('money', 'absurd loan applications (zero, huge, odd or very long terms)', silly.every((r) => r.status === 400), silly.map((r) => r.status), 'medium');
+  const foreign = await A.req(`/api/identity/me/loans/LN-${'a'.repeat(8)}/accept`, { body: {} });
+  R('money', 'accept a loan offer that is not yours', foreign.status >= 400, foreign.data?.error, 'critical');
+  R('money', 'apply for a loan with no session', (await loan(anon, { amount: 20_000, term_months: 36 })).status === 401, '', 'high');
+
+  // 9.6 clean up: nothing left pending, nothing shared
+  const declined = await V.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/decline`, { body: {} });
+  const revoked = consent?.consent_id ? await V.req(`/api/consent/consents/${consent.consent_id}/revoke`, { method: 'POST', body: {} }) : { status: 0 };
+  R('money', 'clean-up: the payment request is declined and the consent revoked',
+    (declined.data?.payment?.status === 'declined' || declined.status >= 400) && revoked.status === 200 && (await balanceOf(V)) === before,
+    { declined: declined.data?.payment?.status, revoked: revoked.status }, 'low');
+}
+
+console.log('\n10. Information disclosure');
 {
   const e = await A.req('/api/identity/me/delegations', { body: { delegate_id: 123 } });
   R('info', 'error responses leak stack traces / SQL', !/at .*\.ts:\d+|SELECT |pg_|node_modules/.test(JSON.stringify(e.data)), e.data, 'medium');

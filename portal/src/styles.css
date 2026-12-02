@@ -152,7 +152,10 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 
 
 /* ---------- tables ---------- */
-.table-region { overflow-x: auto; margin-block: .5rem 1rem; }
+/* A wide table scrolls inside its own box. `position: relative` is not decoration: without a containing
+   block here, a table wider than the box leaks its overflow to the PAGE in right-to-left mode, and the
+   whole page scrolls sideways at 320 px (WCAG 1.4.10). */
+.table-region { overflow-x: auto; margin-block: .5rem 1rem; position: relative; }
 table { border-collapse: collapse; width: 100%; background: #fff; }
 caption { text-align: start; font-weight: 700; padding-block: .5rem; }
 th, td { text-align: start; vertical-align: top; padding: .5rem .6rem; border-block-end: 1px solid var(--line); }

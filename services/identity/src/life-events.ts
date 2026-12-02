@@ -277,6 +277,88 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
         return { title: { ar: 'تغيّر مركزك الصحي', en: 'Your health centre changed' }, body: { ar: `بعد تغيّر عنوانك أصبح مركزك الصحي: ${d.clinic?.ar ?? ''}.`, en: `After your address changed, your health centre is now: ${d.clinic?.en ?? ''}.` }, link: '/citizen' };
       }
       return { title: { ar: 'حُدّث ملفك الصحي', en: 'Your health record was updated' }, body: { ar: `حدّثت وزارة الصحة ملفك الصحي. ${by.ar} ${wrong.ar}`, en: `The Ministry of Health updated your health record. ${by.en} ${wrong.en}` }, link: '/citizen' };
+    // ---- Buying a new car from a dealership, and money at Bank Al-Waha ----
+    case 'bank.payment.requested':
+      return {
+        title: { ar: 'طلب دفع بانتظار موافقتك', en: 'A payment is waiting for your approval' },
+        body: {
+          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${d.amount} دينار سرابي من حسابك (${d.description?.ar ?? ''}). راجع الطلب ووافق عليه أو ارفضه في «حسابي البنكي» خلال ${d.minutes} دقيقة.`,
+          en: `${d.payee_name?.en ?? ''} asked for ${d.amount} Sarabi dinars from your account (${d.description?.en ?? ''}). Review it and approve or decline it in "My bank account" within ${d.minutes} minutes.`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'bank.payment.completed':
+      return {
+        title: { ar: 'تم الدفع من حسابك', en: 'Paid from your account' },
+        body: {
+          ar: `دُفع ${d.amount} دينار سرابي إلى ${d.payee_name?.ar ?? ''} (${d.description?.ar ?? ''}). رصيدك الآن ${d.balance} دينار سرابي. أمر الدفع الموقَّع في «توقيع مستند».`,
+          en: `${d.amount} Sarabi dinars were paid to ${d.payee_name?.en ?? ''} (${d.description?.en ?? ''}). Your balance is now ${d.balance} Sarabi dinars. The signed authorisation is in "Sign a document".`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'bank.payment.refused':
+      return {
+        title: { ar: 'تعذّر الدفع: الرصيد لا يكفي', en: 'Payment refused: not enough balance' },
+        body: {
+          ar: `طلب ${d.payee_name?.ar ?? ''} مبلغ ${d.amount} دينار سرابي، ورصيدك ${d.balance} دينار سرابي. لم يُخصم أي مبلغ. يمكنك إيداع مبلغ أو طلب تمويل شخصي ثم المحاولة من جديد.`,
+          en: `${d.payee_name?.en ?? ''} asked for ${d.amount} Sarabi dinars and your balance is ${d.balance}. Nothing was taken. You can pay money in, or apply for a personal loan, and try again.`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'bank.payment.declined':
+      return {
+        title: { ar: 'رفضت طلب الدفع', en: 'You declined the payment request' },
+        body: {
+          ar: `رفضت طلب ${d.payee_name?.ar ?? ''} بمبلغ ${d.amount} دينار سرابي. لم يُخصم أي مبلغ من حسابك.`,
+          en: `You declined ${d.payee_name?.en ?? ''}’s request for ${d.amount} Sarabi dinars. Nothing was taken from your account.`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'bank.loan.approved':
+      return {
+        title: { ar: 'وافق البنك على تمويلك', en: 'Your loan was approved' },
+        body: {
+          ar: `${d.amount} دينار سرابي على ${d.term_months} شهرًا، بقسط ${d.monthly_payment} دينار سرابي شهريًا. وقّع العقد في «حسابي البنكي» ليُودع المبلغ، أو اتركه فينتهي بتاريخ ${fmtDate(d.expires_at)}. بُني القرار على إثباتات فقط (على رأس العمل وفئة الدخل) دون راتبك الدقيق.`,
+          en: `${d.amount} Sarabi dinars over ${d.term_months} months, ${d.monthly_payment} a month. Sign the agreement in "My bank account" to have it paid in, or let it lapse on ${fmtDate(d.expires_at)}. The decision used proofs only (employed, income bracket), never your exact salary.`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'bank.loan.declined': {
+      const why: Record<string, Bilingual> = {
+        not_employed: { ar: 'لأن إثبات وزارة العمل يقول إنك لست على رأس العمل حاليًا', en: 'because the Ministry of Labor’s proof says you are not currently employed' },
+        over_limit: { ar: `لأن المبلغ أعلى من حد فئة دخلك (${d.max_amount} دينار سرابي)`, en: `because the amount is above the limit for your income bracket (${d.max_amount} Sarabi dinars)` },
+        under_18: { ar: 'لأن التمويل لا يُمنح لمن هم أقل من 18 سنة', en: 'because nobody under 18 can borrow' },
+      };
+      const w = why[String(d.reason)] ?? { ar: `(${d.reason})`, en: `(${d.reason})` };
+      return {
+        title: { ar: 'لم يُوافق البنك على طلب التمويل', en: 'Your loan application was declined' },
+        body: {
+          ar: `طلبك بمبلغ ${d.amount} دينار سرابي لم يُقبل ${w.ar}. لم يطّلع البنك على راتبك الدقيق في أي مرحلة.`,
+          en: `Your application for ${d.amount} Sarabi dinars was declined ${w.en}. The bank never saw your exact salary.`,
+        },
+        link: '/citizen/banking',
+      };
+    }
+    case 'bank.loan.disbursed':
+      return {
+        title: { ar: 'أُودع مبلغ التمويل في حسابك', en: 'Your loan was paid into your account' },
+        body: {
+          ar: `${d.amount} دينار سرابي في حسابك الآن (الرصيد ${d.balance}). القسط ${d.monthly_payment} دينار سرابي شهريًا، والعقد الموقَّع في «توقيع مستند». المبلغ لك تتصرف به كما تشاء.`,
+          en: `${d.amount} Sarabi dinars are in your account (balance ${d.balance}). The monthly payment is ${d.monthly_payment}, and the signed agreement is in "Sign a document". The money is yours to spend as you like.`,
+        },
+        link: '/citizen/banking',
+      };
+    case 'property.vehicle.first_registered': {
+      const v = vehicleOf(d);
+      return {
+        title: { ar: 'سُجّلت مركبتك الجديدة باسمك', en: 'Your new vehicle is registered in your name' },
+        body: {
+          ar: `${v.ar} من ${d.dealer_name?.ar ?? ''} — أنت أول مالك لها، ورخصة السير سارية حتى ${fmtDate(d.registration_expiry)}. سجّلتها الهيئة بعد التحقق من إيصال الدفع الموقَّع من البنك.`,
+          en: `${v.en} from ${d.dealer_name?.en ?? ''} — you are its first owner and the registration is valid until ${fmtDate(d.registration_expiry)}. The Authority registered it after checking the bank’s signed payment receipt.`,
+        },
+        link: '/citizen',
+      };
+    }
     default:
       return null;
   }

@@ -3,7 +3,7 @@
  "info": {
   "title": "Republic of Sarab — public API",
   "version": "1.0.0",
-  "description": "Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency) and Bank Al-Waha, for the web portal and native apps.\n\n**Versioning.** Call `/api/v1/<service>/…`. Within v1 changes are additive only (new routes, new optional fields); a breaking change gets `/api/v2` while v1 keeps working. Every response carries `API-Version: 1`.\n\n**Apps: sign-in.** 1. `GET /api/v1/identity/apps/config`. 2. Sign in with a passkey (`/auth/passkey/*`) or password + one-time code (`/auth/password`, `/auth/otp`), sending `X-Sarab-Client: native` to get the session token in the body. 3. Send it as `Authorization: Bearer <token>`. 4. Within 10 minutes: `POST /apps/devices` → `device_id` + `refresh_token` (store it in the Keychain / Keystore / Credential Locker). 5. When the 30-minute session ends: `POST /apps/token` → new session token + new refresh token (each refresh token works once). Signing documents and creating delegations need a real sign-in, not a refreshed session.\n\n**Passkeys in apps.** Relying party = the deployment's RP_ID (`localhost` locally); associated-domain files at `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (configured in `.env`).\n\n**Errors.** `{ \"error\": \"<code>\", \"message\": \"…\", \"details\"?: … }`. Responses marked \"observed\" were generated from the test suites (shape only).\n\nMinistry exchange APIs (`/x/…`) are internal (reachable only through Jisr); see each ministry's own docs, e.g. `/api/registry/docs`."
+  "description": "Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency) and Bank Al-Waha, for the web portal and native apps.\n\n**Versioning.** Call `/api/v1/<service>/…`. Within v1 changes are additive only (new routes, new optional fields); a breaking change gets `/api/v2` while v1 keeps working. Every response carries `API-Version: 1`.\n\n**Apps: sign-in.** 1. `GET /api/v1/identity/apps/config`. 2. Sign in with a passkey (`/auth/passkey/*`) or password + one-time code (`/auth/password`, `/auth/otp`), sending `X-Sarab-Client: native` to get the session token in the body. 3. Send it as `Authorization: Bearer <token>`. 4. Within 10 minutes: `POST /apps/devices` → `device_id` + `refresh_token` (store it in the Keychain / Keystore / Credential Locker). 5. When the 30-minute session ends: `POST /apps/token` → new session token + new refresh token (each refresh token works once). Signing documents and creating delegations need a real sign-in, not a refreshed session.\n\n**Passkeys in apps.** Relying party = the deployment's RP_ID (`localhost` locally); associated-domain files at `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (configured in `.env`).\n\n**Errors.** `{ \"error\": \"<code>\", \"message\": \"…\", \"details\"?: … }`. Responses marked \"observed\" were generated from the test suites (shape only).\n\nMinistry exchange APIs (`/x/…`) are internal (reachable only through Jisr); see each ministry's own docs, e.g. `/api/registry/docs`.\n\n**Car dealerships.** Every dealership serves the same routes under its own prefix: `/api/v1/dealer-<slug>/…` with `<slug>` one of sahara, rayyan, nakheel, faris, mayadeen, qasr, harir. Only `dealer-sahara` is listed below."
  },
  "servers": [
   {
@@ -24,6 +24,9 @@
    "name": "consent · regulator"
   },
   {
+   "name": "dealer-sahara · showroom"
+  },
+  {
    "name": "identity · admin"
   },
   {
@@ -31,6 +34,9 @@
   },
   {
    "name": "identity · auth"
+  },
+  {
+   "name": "identity · banking"
   },
   {
    "name": "identity · citizen"
@@ -658,7 +664,23 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -1356,6 +1378,29 @@
           "id",
           "jws",
           "payload"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in / sign-in required (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Not signed in / sign-in required (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
          ]
         }
        }
@@ -3099,6 +3144,29 @@
        "application/json": {
         "schema": {
          "description": "Bad request (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Conflict (shape observed in the test suites)",
          "type": "object",
          "properties": {
           "error": {
@@ -5048,8 +5116,7 @@
              },
              "seller_name": {
               "type": "object",
-              "properties": {},
-              "required": []
+              "properties": {}
              },
              "buyer_name": {
               "type": "object",
@@ -5075,7 +5142,11 @@
               "format": "date-time"
              },
              "decided_at": {
-              "type": "null"
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
              }
             },
             "required": [
@@ -6307,7 +6378,76 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "sessions": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "sid_hint": {
+              "type": "string"
+             },
+             "id": {
+              "type": "string"
+             },
+             "current": {
+              "type": "boolean"
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "auth_time": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "expires_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "last_refreshed_at": {
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
+             },
+             "user_agent": {
+              "type": "string"
+             },
+             "amr": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "amr",
+             "auth_time",
+             "created_at",
+             "current",
+             "expires_at",
+             "id",
+             "last_refreshed_at",
+             "sid_hint",
+             "user_agent"
+            ]
+           }
+          }
+         },
+         "required": [
+          "sessions"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -6335,7 +6475,23 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -6353,7 +6509,23 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -6371,7 +6543,134 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "active_by_role": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "role": {
+              "type": "string"
+             },
+             "n": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "n",
+             "role"
+            ]
+           }
+          },
+          "recent": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "sid": {
+              "type": "string"
+             },
+             "subject": {
+              "type": "string"
+             },
+             "role": {
+              "type": "string"
+             },
+             "amr": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "expires_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "revoked_at": {
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
+             },
+             "revoked_reason": {
+              "type": [
+               "null",
+               "string"
+              ]
+             }
+            },
+            "required": [
+             "amr",
+             "created_at",
+             "expires_at",
+             "revoked_at",
+             "revoked_reason",
+             "role",
+             "sid",
+             "subject"
+            ]
+           }
+          },
+          "kill_switch_not_before": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "admin_actions": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "admin": {
+              "type": "string"
+             },
+             "action": {
+              "type": "string"
+             },
+             "detail": {
+              "type": "object",
+              "properties": {
+               "subject": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "subject"
+              ]
+             },
+             "at": {
+              "type": "string",
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "action",
+             "admin",
+             "at",
+             "detail"
+            ]
+           }
+          }
+         },
+         "required": [
+          "active_by_role",
+          "admin_actions",
+          "kill_switch_not_before",
+          "recent"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -6399,7 +6698,23 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -7403,7 +7718,7 @@
   },
   "/api/v1/identity/me/ceremonies": {
    "post": {
-    "summary": "Prepare a device-signed action: document | mandate | wallet",
+    "summary": "Prepare a device-signed action: document | mandate | sale | banking | wallet",
     "tags": [
      "identity · device keys (phase 6)"
     ],
@@ -7423,6 +7738,8 @@
           "enum": [
            "document",
            "mandate",
+           "sale",
+           "banking",
            "wallet"
           ]
          },
@@ -7502,7 +7819,10 @@
            ]
           },
           "payload_json": {
-           "type": "string"
+           "type": [
+            "null",
+            "string"
+           ]
           },
           "kid": {
            "type": "string"
@@ -7574,6 +7894,38 @@
          "description": "OK (shape observed in the test suites)",
          "type": "object",
          "properties": {
+          "credentials": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "credential": {
+              "type": "string"
+             },
+             "vct": {
+              "type": "string"
+             },
+             "issuer": {
+              "type": "string"
+             },
+             "sd_jwt": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "credential",
+             "issuer",
+             "sd_jwt",
+             "vct"
+            ]
+           }
+          },
+          "claims": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
           "id": {
            "type": "string"
           },
@@ -7630,13 +7982,252 @@
             "title",
             "typ"
            ]
+          },
+          "plate": {
+           "type": "string"
+          },
+          "seller_id": {
+           "type": "string"
+          },
+          "buyer_id": {
+           "type": "string"
+          },
+          "price": {
+           "type": "integer"
+          },
+          "status": {
+           "type": "string"
+          },
+          "vehicle": {
+           "type": "object",
+           "properties": {
+            "plate": {
+             "type": "string"
+            },
+            "make_code": {
+             "type": "string"
+            },
+            "model_code": {
+             "type": "string"
+            },
+            "make": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "model": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "body_type": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "year": {
+             "type": "integer"
+            },
+            "color": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "registration_expiry": {
+             "type": "string",
+             "format": "date"
+            },
+            "status": {
+             "type": "string"
+            },
+            "days_left": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "body_type",
+            "color",
+            "days_left",
+            "make",
+            "make_code",
+            "model",
+            "model_code",
+            "plate",
+            "registration_expiry",
+            "status",
+            "year"
+           ]
+          },
+          "contract": {
+           "type": "string"
+          },
+          "contract_sha256": {
+           "type": "string"
+          },
+          "started_by": {
+           "type": "string"
+          },
+          "accepted_by": {
+           "type": "null"
+          },
+          "seller_signed_by": {
+           "type": "string"
+          },
+          "buyer_signed_by": {
+           "type": "null"
+          },
+          "signatures": {
+           "type": "object",
+           "properties": {
+            "seller": {
+             "type": "boolean"
+            },
+            "buyer": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "buyer",
+            "seller"
+           ]
+          },
+          "created_at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "expires_at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "decided_at": {
+           "type": "null"
+          },
+          "grantor": {
+           "type": "string"
+          },
+          "delegate": {
+           "type": "string"
+          },
+          "grantor_name": {
+           "type": "object",
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ]
+          },
+          "delegate_name": {
+           "type": "object",
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ]
+          },
+          "scopes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "scope": {
+              "type": "string"
+             },
+             "label": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             }
+            },
+            "required": [
+             "label",
+             "scope"
+            ]
+           }
+          },
+          "valid_until": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "created_via": {
+           "type": "string"
+          },
+          "created_by": {
+           "type": "null"
+          },
+          "revoked_at": {
+           "type": "null"
+          },
+          "revoked_by": {
+           "type": "null"
+          },
+          "mandate_jws": {
+           "type": "string"
           }
-         },
-         "required": [
-          "id",
-          "jws",
-          "payload"
-         ]
+         }
         }
        }
       }
@@ -7680,6 +8271,65 @@
           }
          },
          "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Conflict (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "details": {
+           "type": "object",
+           "properties": {
+            "amount": {
+             "type": "integer"
+            },
+            "balance": {
+             "type": "integer"
+            },
+            "status": {
+             "type": "string"
+            },
+            "payment_id": {
+             "type": "string"
+            },
+            "via": {
+             "type": "string"
+            },
+            "target": {
+             "type": "string"
+            },
+            "request_id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "amount",
+            "balance",
+            "payment_id",
+            "request_id",
+            "status",
+            "target",
+            "via"
+           ]
+          }
+         },
+         "required": [
+          "details",
           "error",
           "message"
          ]
@@ -20158,13 +20808,19 @@
               "type": "string"
              },
              "accepted_by": {
-              "type": "null"
+              "type": [
+               "null",
+               "string"
+              ]
              },
              "seller_signed_by": {
               "type": "string"
              },
              "buyer_signed_by": {
-              "type": "null"
+              "type": [
+               "null",
+               "string"
+              ]
              },
              "signatures": {
               "type": "object",
@@ -20209,7 +20865,11 @@
               "format": "date-time"
              },
              "decided_at": {
-              "type": "null"
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
              }
             },
             "required": [
@@ -20623,7 +21283,6 @@
           }
          },
          "required": [
-          "details",
           "error",
           "message"
          ]
@@ -22112,6 +22771,1160 @@
     }
    }
   },
+  "/api/v1/identity/me/banking": {
+   "get": {
+    "summary": "My account at Bank Al-Waha: balance, transactions, payment requests and loans (from the bank, via Jisr)",
+    "tags": [
+     "identity · banking"
+    ],
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "national_id": {
+           "type": "string"
+          },
+          "account": {
+           "type": "object",
+           "properties": {
+            "account_number": {
+             "type": "string"
+            },
+            "holder_name": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "balance": {
+             "type": "integer"
+            },
+            "currency": {
+             "type": "string"
+            },
+            "opened_at": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "account_number",
+            "balance",
+            "currency",
+            "holder_name",
+            "opened_at"
+           ]
+          },
+          "transactions": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer"
+             },
+             "at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "direction": {
+              "type": "string"
+             },
+             "amount": {
+              "type": "integer"
+             },
+             "balance_after": {
+              "type": "integer"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "description": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "counterparty": {
+              "type": [
+               "null",
+               "object"
+              ],
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "reference": {
+              "type": [
+               "null",
+               "string"
+              ]
+             }
+            },
+            "required": [
+             "amount",
+             "at",
+             "balance_after",
+             "counterparty",
+             "description",
+             "direction",
+             "id",
+             "kind",
+             "reference"
+            ]
+           }
+          },
+          "payment_requests": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "payee": {
+              "type": "string"
+             },
+             "payee_name": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "amount": {
+              "type": "integer"
+             },
+             "description": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "reference": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             },
+             "reason": {
+              "type": [
+               "null",
+               "string"
+              ]
+             },
+             "contract": {
+              "type": "string"
+             },
+             "contract_sha256": {
+              "type": "string"
+             },
+             "signed_by": {
+              "type": [
+               "null",
+               "string"
+              ]
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "expires_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "decided_at": {
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "amount",
+             "contract",
+             "contract_sha256",
+             "created_at",
+             "decided_at",
+             "description",
+             "expires_at",
+             "id",
+             "payee",
+             "payee_name",
+             "reason",
+             "reference",
+             "signed_by",
+             "status"
+            ]
+           }
+          },
+          "loans": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "amount": {
+              "type": "integer"
+             },
+             "term_months": {
+              "type": "integer"
+             },
+             "rate_percent": {
+              "type": "number"
+             },
+             "monthly_payment": {
+              "type": "integer"
+             },
+             "total_payable": {
+              "type": "integer"
+             },
+             "status": {
+              "type": "string"
+             },
+             "reason": {
+              "type": "string"
+             },
+             "employed": {
+              "type": "boolean"
+             },
+             "income_bracket": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "max_amount": {
+              "type": "integer"
+             },
+             "agreement": {
+              "type": "string"
+             },
+             "agreement_sha256": {
+              "type": "string"
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "expires_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "decided_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "disbursed_at": {
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
+             }
+            },
+            "required": [
+             "agreement",
+             "agreement_sha256",
+             "amount",
+             "created_at",
+             "decided_at",
+             "disbursed_at",
+             "employed",
+             "expires_at",
+             "id",
+             "income_bracket",
+             "max_amount",
+             "monthly_payment",
+             "rate_percent",
+             "reason",
+             "status",
+             "term_months",
+             "total_payable"
+            ]
+           }
+          },
+          "loan_terms": {
+           "type": "object",
+           "properties": {
+            "terms": {
+             "type": "array",
+             "items": {
+              "type": "integer"
+             }
+            },
+            "rate_percent": {
+             "type": "number"
+            },
+            "min_amount": {
+             "type": "integer"
+            },
+            "max_amount": {
+             "type": "integer"
+            }
+           },
+           "required": [
+            "max_amount",
+            "min_amount",
+            "rate_percent",
+            "terms"
+           ]
+          }
+         },
+         "required": [
+          "account",
+          "loan_terms",
+          "loans",
+          "national_id",
+          "payment_requests",
+          "transactions"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/identity/me/payments/{id}/approve": {
+   "post": {
+    "summary": "Approve a payment request: sign the authorisation with my key (needs a sign-in within 15 minutes)",
+    "tags": [
+     "identity · banking"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "in": "path",
+      "name": "id",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "payment": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "payee": {
+             "type": "string"
+            },
+            "payee_name": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "amount": {
+             "type": "integer"
+            },
+            "description": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "reference": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string"
+            },
+            "reason": {
+             "type": "null"
+            },
+            "contract": {
+             "type": "string"
+            },
+            "contract_sha256": {
+             "type": "string"
+            },
+            "signed_by": {
+             "type": "string"
+            },
+            "created_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "expires_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "decided_at": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "amount",
+            "contract",
+            "contract_sha256",
+            "created_at",
+            "decided_at",
+            "description",
+            "expires_at",
+            "id",
+            "payee",
+            "payee_name",
+            "reason",
+            "reference",
+            "signed_by",
+            "status"
+           ]
+          },
+          "balance": {
+           "type": "integer"
+          },
+          "receipt": {
+           "type": "string"
+          },
+          "document": {
+           "type": "object",
+           "properties": {
+            "title": {
+             "type": "string"
+            },
+            "content": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "content",
+            "title"
+           ]
+          }
+         },
+         "required": [
+          "balance",
+          "document",
+          "payment",
+          "receipt"
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Conflict (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "details": {
+           "type": "object",
+           "properties": {
+            "amount": {
+             "type": "integer"
+            },
+            "balance": {
+             "type": "integer"
+            },
+            "status": {
+             "type": "string"
+            },
+            "payment_id": {
+             "type": "string"
+            },
+            "via": {
+             "type": "string"
+            },
+            "target": {
+             "type": "string"
+            },
+            "request_id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "status"
+           ]
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/identity/me/payments/{id}/decline": {
+   "post": {
+    "summary": "Decline a payment request",
+    "tags": [
+     "identity · banking"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "in": "path",
+      "name": "id",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "payment": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "payee": {
+             "type": "string"
+            },
+            "payee_name": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "amount": {
+             "type": "integer"
+            },
+            "description": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "reference": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string"
+            },
+            "reason": {
+             "type": "string"
+            },
+            "contract": {
+             "type": "string"
+            },
+            "contract_sha256": {
+             "type": "string"
+            },
+            "signed_by": {
+             "type": "null"
+            },
+            "created_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "expires_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "decided_at": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "amount",
+            "contract",
+            "contract_sha256",
+            "created_at",
+            "decided_at",
+            "description",
+            "expires_at",
+            "id",
+            "payee",
+            "payee_name",
+            "reason",
+            "reference",
+            "signed_by",
+            "status"
+           ]
+          }
+         },
+         "required": [
+          "payment"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/identity/me/loans": {
+   "post": {
+    "summary": "Apply for a personal loan (the bank decides from proofs: employed yes/no and an income bracket)",
+    "tags": [
+     "identity · banking"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "amount",
+         "term_months"
+        ],
+        "properties": {
+         "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000000
+         },
+         "term_months": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Created (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Created (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "loan": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "amount": {
+             "type": "integer"
+            },
+            "term_months": {
+             "type": "integer"
+            },
+            "rate_percent": {
+             "type": "number"
+            },
+            "monthly_payment": {
+             "type": "integer"
+            },
+            "total_payable": {
+             "type": "integer"
+            },
+            "status": {
+             "type": "string"
+            },
+            "reason": {
+             "type": "string"
+            },
+            "employed": {
+             "type": [
+              "boolean",
+              "null"
+             ]
+            },
+            "income_bracket": {
+             "type": [
+              "null",
+              "object"
+             ],
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "max_amount": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "agreement": {
+             "type": "string"
+            },
+            "agreement_sha256": {
+             "type": "string"
+            },
+            "created_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "expires_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "decided_at": {
+             "type": [
+              "null",
+              "string"
+             ],
+             "format": "date-time"
+            },
+            "disbursed_at": {
+             "type": "null"
+            }
+           },
+           "required": [
+            "agreement",
+            "agreement_sha256",
+            "amount",
+            "created_at",
+            "decided_at",
+            "disbursed_at",
+            "employed",
+            "expires_at",
+            "id",
+            "income_bracket",
+            "max_amount",
+            "monthly_payment",
+            "rate_percent",
+            "reason",
+            "status",
+            "term_months",
+            "total_payable"
+           ]
+          }
+         },
+         "required": [
+          "loan"
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Conflict (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "details": {
+           "type": "object",
+           "properties": {
+            "via": {
+             "type": "string"
+            },
+            "target": {
+             "type": "string"
+            },
+            "request_id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "request_id",
+            "target",
+            "via"
+           ]
+          }
+         },
+         "required": [
+          "details",
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/identity/me/loans/{id}/accept": {
+   "post": {
+    "summary": "Accept a loan offer: sign the agreement with my key; the money is paid in at once (needs a sign-in within 15 minutes)",
+    "tags": [
+     "identity · banking"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "in": "path",
+      "name": "id",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "loan": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "amount": {
+             "type": "integer"
+            },
+            "term_months": {
+             "type": "integer"
+            },
+            "rate_percent": {
+             "type": "number"
+            },
+            "monthly_payment": {
+             "type": "integer"
+            },
+            "total_payable": {
+             "type": "integer"
+            },
+            "status": {
+             "type": "string"
+            },
+            "reason": {
+             "type": "string"
+            },
+            "employed": {
+             "type": "boolean"
+            },
+            "income_bracket": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "max_amount": {
+             "type": "integer"
+            },
+            "agreement": {
+             "type": "string"
+            },
+            "agreement_sha256": {
+             "type": "string"
+            },
+            "created_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "expires_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "decided_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "disbursed_at": {
+             "type": "string",
+             "format": "date-time"
+            }
+           },
+           "required": [
+            "agreement",
+            "agreement_sha256",
+            "amount",
+            "created_at",
+            "decided_at",
+            "disbursed_at",
+            "employed",
+            "expires_at",
+            "id",
+            "income_bracket",
+            "max_amount",
+            "monthly_payment",
+            "rate_percent",
+            "reason",
+            "status",
+            "term_months",
+            "total_payable"
+           ]
+          },
+          "balance": {
+           "type": "integer"
+          },
+          "document": {
+           "type": "object",
+           "properties": {
+            "title": {
+             "type": "string"
+            },
+            "content": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "content",
+            "title"
+           ]
+          }
+         },
+         "required": [
+          "balance",
+          "document",
+          "loan"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/identity/me/loans/{id}/decline": {
+   "post": {
+    "summary": "Turn down a loan offer",
+    "tags": [
+     "identity · banking"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "in": "path",
+      "name": "id",
+      "required": true
+     }
+    ],
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response"
+     }
+    }
+   }
+  },
   "/api/v1/identity/whoami": {
    "get": {
     "summary": "Session or null (never 401)",
@@ -22558,7 +24371,23 @@
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -22818,13 +24647,216 @@
   },
   "/api/v1/consent/policies": {
    "get": {
-    "summary": "Sector allow-lists defined by regulators (public)",
+    "summary": "Sector allow-lists defined by regulators, and each company’s own declared list (public)",
     "tags": [
      "consent · regulator"
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "policies": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "sector": {
+              "type": "string"
+             },
+             "regulator": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "title": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "allowed_claims": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "label": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "ar",
+                  "en"
+                 ]
+                },
+                "description": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "ar",
+                  "en"
+                 ]
+                },
+                "derived": {
+                 "type": "boolean"
+                }
+               },
+               "required": [
+                "derived",
+                "description",
+                "label",
+                "name"
+               ]
+              }
+             },
+             "allowed_purposes": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "allowed_claims",
+             "allowed_purposes",
+             "regulator",
+             "sector",
+             "title"
+            ]
+           }
+          },
+          "companies": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "member": {
+              "type": "string"
+             },
+             "sector": {
+              "type": "string"
+             },
+             "name": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             },
+             "allowed_claims": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "label": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "ar",
+                  "en"
+                 ]
+                },
+                "description": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "ar",
+                  "en"
+                 ]
+                },
+                "derived": {
+                 "type": "boolean"
+                }
+               },
+               "required": [
+                "derived",
+                "description",
+                "label",
+                "name"
+               ]
+              }
+             }
+            },
+            "required": [
+             "allowed_claims",
+             "member",
+             "name",
+             "sector"
+            ]
+           }
+          }
+         },
+         "required": [
+          "companies",
+          "policies"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -22841,6 +24873,102 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "requests": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "client": {
+              "type": "string"
+             },
+             "sector": {
+              "type": "string"
+             },
+             "purpose": {
+              "type": "string"
+             },
+             "claims": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "status": {
+              "type": "string"
+             },
+             "rejected_claims": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "reason": {
+              "type": [
+               "null",
+               "string"
+              ]
+             },
+             "created_at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "decided_at": {
+              "type": [
+               "null",
+               "string"
+              ],
+              "format": "date-time"
+             },
+             "client_name": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             }
+            },
+            "required": [
+             "claims",
+             "client",
+             "client_name",
+             "created_at",
+             "decided_at",
+             "id",
+             "purpose",
+             "reason",
+             "rejected_claims",
+             "sector",
+             "status"
+            ]
+           }
+          }
+         },
+         "required": [
+          "requests"
+         ]
+        }
+       }
+      }
+     },
      "401": {
       "description": "Not signed in / sign-in required (shape observed in the test suites)",
       "content": {
@@ -23395,6 +25523,37 @@
      }
     ],
     "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "entries": {
+           "type": "integer"
+          },
+          "head": {
+           "type": "string"
+          },
+          "head_seq": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "entries",
+          "head",
+          "head_seq",
+          "ok"
+         ]
+        }
+       }
+      }
+     },
      "401": {
       "description": "Not signed in / sign-in required (shape observed in the test suites)",
       "content": {
@@ -24309,12 +26468,14 @@
                    },
                    "kty": {
                     "type": "string"
+                   },
+                   "y": {
+                    "type": "string"
                    }
                   },
                   "required": [
                    "alg",
                    "crv",
-                   "kid",
                    "kty",
                    "x"
                   ]
@@ -24488,13 +26649,180 @@
   },
   "/api/v1/bank/me": {
    "get": {
-    "summary": "The customer account remembered in this browser (demo)",
+    "summary": "The customer account remembered in this browser (demo), with its balance and recent transactions",
     "tags": [
      "bank · customer"
     ],
     "responses": {
      "200": {
-      "description": "Default Response"
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "customer": {
+           "type": "object",
+           "properties": {
+            "account_number": {
+             "type": "string"
+            },
+            "full_name": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "city": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "employment_status": {
+             "type": "string"
+            },
+            "income_bracket": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "ar",
+              "en"
+             ]
+            },
+            "opened_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "last_kyc_at": {
+             "type": "string",
+             "format": "date-time"
+            },
+            "kyc_status": {
+             "type": "string"
+            },
+            "consent_id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "account_number",
+            "city",
+            "consent_id",
+            "employment_status",
+            "full_name",
+            "income_bracket",
+            "kyc_status",
+            "last_kyc_at",
+            "opened_at"
+           ]
+          },
+          "account": {
+           "type": "object",
+           "properties": {
+            "account_number": {
+             "type": "string"
+            },
+            "balance": {
+             "type": "integer"
+            },
+            "currency": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "account_number",
+            "balance",
+            "currency"
+           ]
+          },
+          "transactions": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "at": {
+              "type": "string",
+              "format": "date-time"
+             },
+             "direction": {
+              "type": "string"
+             },
+             "amount": {
+              "type": "integer"
+             },
+             "balance_after": {
+              "type": "integer"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "description": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "ar",
+               "en"
+              ]
+             }
+            },
+            "required": [
+             "amount",
+             "at",
+             "balance_after",
+             "description",
+             "direction",
+             "kind"
+            ]
+           }
+          },
+          "pending_payments": {
+           "type": "array",
+           "items": {}
+          }
+         },
+         "required": [
+          "account",
+          "customer",
+          "pending_payments",
+          "transactions"
+         ]
+        }
+       }
+      }
      }
     }
    }
@@ -24610,6 +26938,1037 @@
     "responses": {
      "200": {
       "description": "Default Response"
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/showroom": {
+   "get": {
+    "summary": "The cars this dealership has, with trims, colours and prices",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "dealer": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "slug": {
+             "type": "string"
+            },
+            "name": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             }
+            },
+            "city": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             }
+            },
+            "about": {
+             "type": "object",
+             "properties": {
+              "ar": {
+               "type": "string"
+              },
+              "en": {
+               "type": "string"
+              }
+             }
+            },
+            "makes": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "needs": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "cars": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "sku": {
+              "type": "string"
+             },
+             "make_code": {
+              "type": "string"
+             },
+             "model_code": {
+              "type": "string"
+             },
+             "make": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              }
+             },
+             "model": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              }
+             },
+             "body_type": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              }
+             },
+             "year": {
+              "type": "integer"
+             },
+             "trim": {
+              "type": "string"
+             },
+             "trim_name": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              }
+             },
+             "color": {
+              "type": "object",
+              "properties": {
+               "ar": {
+                "type": "string"
+               },
+               "en": {
+                "type": "string"
+               }
+              }
+             },
+             "price": {
+              "type": "integer"
+             },
+             "quantity": {
+              "type": "integer"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/purchases": {
+   "post": {
+    "summary": "Start buying a car: ask the citizen (via Idhn) for the name, \"over 18\" proof and address needed to register it",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "sku"
+        ],
+        "properties": {
+         "sku": {
+          "type": "string",
+          "maxLength": 80
+         },
+         "scenario": {
+          "type": "string",
+          "enum": [
+           "standard",
+           "overreach",
+           "beyond_own_list"
+          ],
+          "default": "standard"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK (shape observed in the test suites)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "OK (shape observed in the test suites)",
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string"
+          },
+          "redirect": {
+           "type": "string"
+          },
+          "requested_claims": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "purchase_id": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "purchase_id",
+          "redirect",
+          "requested_claims",
+          "status"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/purchases/complete": {
+   "post": {
+    "summary": "After the citizen answered: verify the proofs and send the payment request to their bank",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "request_id"
+        ],
+        "properties": {
+         "request_id": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "consent_id": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "error": {
+          "type": "string",
+          "maxLength": 40
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "purchase": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string",
+             "enum": [
+              "started",
+              "rejected_by_policy",
+              "declined",
+              "refused",
+              "payment_pending",
+              "paid",
+              "registered",
+              "failed"
+             ]
+            },
+            "reason": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "car": {
+             "type": "object",
+             "properties": {
+              "sku": {
+               "type": "string"
+              },
+              "make_code": {
+               "type": "string"
+              },
+              "model_code": {
+               "type": "string"
+              },
+              "make": {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              "model": {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              "body_type": {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              "year": {
+               "type": "integer"
+              },
+              "trim": {
+               "type": "string"
+              },
+              "trim_name": {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              "color": {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              "price": {
+               "type": "integer"
+              },
+              "quantity": {
+               "type": "integer"
+              }
+             }
+            },
+            "price": {
+             "type": "integer"
+            },
+            "buyer_name": {
+             "anyOf": [
+              {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "buyer_address": {
+             "anyOf": [
+              {
+               "type": "object",
+               "properties": {
+                "ar": {
+                 "type": "string"
+                },
+                "en": {
+                 "type": "string"
+                }
+               }
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "buyer_id": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "payment_id": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "plate": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "registration_expiry": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "created_at": {
+             "type": "string"
+            },
+            "updated_at": {
+             "type": "string"
+            }
+           }
+          },
+          "payment": {
+           "type": [
+            "object",
+            "null"
+           ],
+           "properties": {
+            "payment_id": {
+             "type": "string"
+            },
+            "amount": {
+             "type": "integer"
+            },
+            "expires_at": {
+             "type": "string"
+            }
+           }
+          },
+          "not_received": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/purchases/mine": {
+   "get": {
+    "summary": "The purchase started in this browser (demo), and how far it has got",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "purchase": {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "started",
+                "rejected_by_policy",
+                "declined",
+                "refused",
+                "payment_pending",
+                "paid",
+                "registered",
+                "failed"
+               ]
+              },
+              "reason": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "car": {
+               "type": "object",
+               "properties": {
+                "sku": {
+                 "type": "string"
+                },
+                "make_code": {
+                 "type": "string"
+                },
+                "model_code": {
+                 "type": "string"
+                },
+                "make": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "model": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "body_type": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "year": {
+                 "type": "integer"
+                },
+                "trim": {
+                 "type": "string"
+                },
+                "trim_name": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "color": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "price": {
+                 "type": "integer"
+                },
+                "quantity": {
+                 "type": "integer"
+                }
+               }
+              },
+              "price": {
+               "type": "integer"
+              },
+              "buyer_name": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "buyer_address": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "buyer_id": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "payment_id": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "plate": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "registration_expiry": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "created_at": {
+               "type": "string"
+              },
+              "updated_at": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/purchases/mine/forget": {
+   "post": {
+    "summary": "Forget the purchase in this browser (demo reset)",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response"
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/purchases/mine/check": {
+   "post": {
+    "summary": "Ask the bank how the payment went, and finish the registration if it was paid",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "purchase": {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "started",
+                "rejected_by_policy",
+                "declined",
+                "refused",
+                "payment_pending",
+                "paid",
+                "registered",
+                "failed"
+               ]
+              },
+              "reason": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "car": {
+               "type": "object",
+               "properties": {
+                "sku": {
+                 "type": "string"
+                },
+                "make_code": {
+                 "type": "string"
+                },
+                "model_code": {
+                 "type": "string"
+                },
+                "make": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "model": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "body_type": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "year": {
+                 "type": "integer"
+                },
+                "trim": {
+                 "type": "string"
+                },
+                "trim_name": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "color": {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "price": {
+                 "type": "integer"
+                },
+                "quantity": {
+                 "type": "integer"
+                }
+               }
+              },
+              "price": {
+               "type": "integer"
+              },
+              "buyer_name": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "buyer_address": {
+               "anyOf": [
+                {
+                 "type": "object",
+                 "properties": {
+                  "ar": {
+                   "type": "string"
+                  },
+                  "en": {
+                   "type": "string"
+                  }
+                 }
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "buyer_id": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "payment_id": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "plate": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "registration_expiry": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "created_at": {
+               "type": "string"
+              },
+              "updated_at": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/dealer-sahara/sales": {
+   "get": {
+    "summary": "Cars this dealership sold recently (the car and the price only: no buyer, no plate)",
+    "tags": [
+     "dealer-sahara · showroom"
+    ],
+    "responses": {
+     "200": {
+      "description": "Default Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "dealer": {
+           "type": "object",
+           "additionalProperties": true
+          },
+          "sales": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "car": {
+              "type": "object",
+              "properties": {
+               "sku": {
+                "type": "string"
+               },
+               "make_code": {
+                "type": "string"
+               },
+               "model_code": {
+                "type": "string"
+               },
+               "make": {
+                "type": "object",
+                "properties": {
+                 "ar": {
+                  "type": "string"
+                 },
+                 "en": {
+                  "type": "string"
+                 }
+                }
+               },
+               "model": {
+                "type": "object",
+                "properties": {
+                 "ar": {
+                  "type": "string"
+                 },
+                 "en": {
+                  "type": "string"
+                 }
+                }
+               },
+               "body_type": {
+                "type": "object",
+                "properties": {
+                 "ar": {
+                  "type": "string"
+                 },
+                 "en": {
+                  "type": "string"
+                 }
+                }
+               },
+               "year": {
+                "type": "integer"
+               },
+               "trim": {
+                "type": "string"
+               },
+               "trim_name": {
+                "type": "object",
+                "properties": {
+                 "ar": {
+                  "type": "string"
+                 },
+                 "en": {
+                  "type": "string"
+                 }
+                }
+               },
+               "color": {
+                "type": "object",
+                "properties": {
+                 "ar": {
+                  "type": "string"
+                 },
+                 "en": {
+                  "type": "string"
+                 }
+                }
+               },
+               "price": {
+                "type": "integer"
+               },
+               "quantity": {
+                "type": "integer"
+               }
+              }
+             },
+             "price": {
+              "type": "integer"
+             },
+             "on": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      }
     }
    }

@@ -51,6 +51,17 @@ const vehicleOf = (d: any): Bilingual => {
 };
 /** A price in Sarabi dinars. */
 const price = (n: unknown): Bilingual => bi(`السعر: ${n} دينار سرابي`, `Price: ${n} Sarabi dinars`);
+/** Why a loan was declined, in words (the bank's reason code). */
+const loanReason = (code: string, max: unknown): Bilingual => {
+  const limit = bi(`الحد الأعلى لفئة دخله: ${max} دينار سرابي`, `Limit for this income bracket: ${max} Sarabi dinars`);
+  const map: Record<string, Bilingual> = {
+    approved: bi('مقبول', 'Approved'),
+    not_employed: bi('السبب: ليس على رأس العمل (إثبات من وزارة العمل)', 'Reason: not employed (proof from the Ministry of Labor)'),
+    over_limit: bi(`السبب: المبلغ أعلى من حد فئة الدخل. ${limit.ar}`, `Reason: the amount is above the income-bracket limit. ${limit.en}`),
+    under_18: bi('السبب: لا يُمنح التمويل لمن هم أقل من 18 سنة', 'Reason: nobody under 18 can borrow'),
+  };
+  return map[code] ?? bi(`السبب: ${code}`, `Reason: ${code}`);
+};
 /** A bilingual value that came with the event (a city, a hospital, a job title), or an empty string. */
 const biOf = (v: unknown): Bilingual => {
   const x = v as { ar?: unknown; en?: unknown } | null | undefined;
@@ -320,6 +331,81 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
         by,
       };
     }
+    // ---- Buying a new car from a dealership, and money at the bank ----
+    case 'property.vehicle.first_registered': {
+      const dealer = biOf(d.dealer_name);
+      return {
+        title: bi('تسجيل مركبة جديدة لأول مالك لها', 'New vehicle registered to its first owner'),
+        people: e.subjects,
+        lines: [
+          vehicleOf(d), price(d.price),
+          bi(`المعرض: ${dealer.ar}`, `Dealership: ${dealer.en}`),
+          bi(`رخصة السير سارية حتى ${date(d.registration_expiry)}`, `Registration valid until ${date(d.registration_expiry)}`),
+        ],
+        by: bi('هيئة العقارات والمركبات، بعد تحقّقها من إيصال الدفع الموقَّع من البنك', 'Property & Vehicles Authority, after checking the bank’s signed payment receipt'),
+      };
+    }
+    case 'bank.payment.requested': {
+      const payee = biOf(d.payee_name);
+      return {
+        title: bi('طلب دفع من حساب بنكي', 'A payment was requested from a bank account'),
+        people: e.subjects,
+        lines: [bi(`المستفيد: ${payee.ar}`, `Payee: ${payee.en}`), price(d.amount), biOf(d.description)],
+        by: bi(`${payee.ar} عبر بنك الواحة (بانتظار موافقة العميل)`, `${payee.en}, through Bank Al-Waha (waiting for the customer to approve)`),
+      };
+    }
+    case 'bank.payment.completed': {
+      const payee = biOf(d.payee_name);
+      return {
+        title: bi('تنفيذ دفع من حساب بنكي', 'Payment made from a bank account'),
+        people: e.subjects,
+        lines: [bi(`المستفيد: ${payee.ar}`, `Payee: ${payee.en}`), price(d.amount), biOf(d.description)],
+        by: citizen(e.subjects[0]!),
+      };
+    }
+    case 'bank.payment.declined': {
+      const payee = biOf(d.payee_name);
+      return {
+        title: bi('رفض العميل طلب دفع', 'A customer declined a payment request'),
+        people: e.subjects,
+        lines: [bi(`المستفيد: ${payee.ar}`, `Payee: ${payee.en}`), price(d.amount)],
+        by: citizen(e.subjects[0]!),
+      };
+    }
+    case 'bank.payment.refused': {
+      const payee = biOf(d.payee_name);
+      return {
+        title: bi('رُفض الدفع: الرصيد لا يكفي', 'Payment refused: not enough balance'),
+        people: e.subjects,
+        lines: [bi(`المستفيد: ${payee.ar}`, `Payee: ${payee.en}`), price(d.amount), bi('لم يُخصم أي مبلغ', 'Nothing was taken from the account')],
+        by: bi('بنك الواحة', 'Bank Al-Waha'),
+      };
+    }
+    case 'bank.loan.approved':
+      return {
+        title: bi('موافقة على تمويل شخصي', 'Personal loan approved'),
+        people: e.subjects,
+        lines: [
+          price(d.amount),
+          bi(`المدة: ${d.term_months} شهرًا، القسط ${d.monthly_payment} دينار سرابي شهريًا`, `Term: ${d.term_months} months, ${d.monthly_payment} Sarabi dinars a month`),
+          bi('قرار مبني على إثباتات فقط: على رأس العمل وفئة الدخل، دون الراتب الدقيق', 'Decided from proofs only: employed and an income bracket, never the exact salary'),
+        ],
+        by: bi('بنك الواحة (بانتظار توقيع العميل)', 'Bank Al-Waha (waiting for the customer to sign)'),
+      };
+    case 'bank.loan.declined':
+      return {
+        title: bi('رفض طلب تمويل شخصي', 'Personal loan application declined'),
+        people: e.subjects,
+        lines: [price(d.amount), loanReason(String(d.reason ?? ''), d.max_amount)],
+        by: bi('بنك الواحة', 'Bank Al-Waha'),
+      };
+    case 'bank.loan.disbursed':
+      return {
+        title: bi('إيداع مبلغ تمويل شخصي', 'Personal loan paid into the account'),
+        people: e.subjects,
+        lines: [price(d.amount), bi(`القسط ${d.monthly_payment} دينار سرابي شهريًا`, `${d.monthly_payment} Sarabi dinars a month`)],
+        by: citizen(e.subjects[0]!),
+      };
     default: {
       // Any event type added later: its label from the event policy.
       const label = EVENT_TYPES[e.type]?.label ?? bi(e.type, e.type);

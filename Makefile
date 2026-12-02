@@ -23,7 +23,7 @@ help:
 	@echo "make test-cleanup - delete every person/account/baby that tests created (e2e and a11y do this themselves)"
 	@echo "make citizens  - list the seeded citizens"
 	@echo "               (staff passwords: ADMIN_PASSWORD / CLERK_PASSWORD in .env; every one-time code arrives by Telegram)"
-	@echo "make attack-demo - a compromised bank and a compromised ministry try to bypass Jisr/the bus; every attempt must fail"
+	@echo "make attack-demo - a compromised bank, ministry and car dealership try to bypass Jisr/the bus; every attempt must fail"
 	@echo "make audit-verify - check the audit chain against the hourly anchors (TEXT=file: anchors pasted from Telegram)"
 	@echo "make backup-key  - create the age key pair for backups (once; the private key goes to BACKUP_KEY, default ~/sarab-backup.key)"
 	@echo "make backup      - take an encrypted backup now and send it to Telegram (it also runs nightly at 00:30 UTC)"
@@ -103,6 +103,7 @@ demo-refresh:
 attack-demo:
 	@$(DC) exec -T bank-alwaha node services/bank-alwaha/src/attack-demo.ts
 	@$(DC) exec -T labor node services/labor/src/attack-demo.ts
+	@$(DC) exec -T dealer-sahara node services/dealership/src/attack-demo.ts
 
 # Tests cannot read Telegram: mint a 30-minute ticket that returns codes in the API response instead
 # (one use per code; nothing is sent to Telegram during tests).
@@ -196,7 +197,7 @@ test-alert:
 	@$(DC) exec -T ops node services/ops/src/cli.ts test-alert
 
 # ---------------- API documentation ----------------
-API_SERVICES := jisr identity civil-registry education health labor property consent bank-alwaha
+API_SERVICES := jisr identity civil-registry education health labor property consent bank-alwaha dealer-sahara dealer-rayyan dealer-nakheel dealer-faris dealer-mayadeen dealer-qasr dealer-harir
 # Regenerates the observed response schemas of every route (services/*/openapi-responses.json) by running
 # the test suites against services in capture mode, then rebuilds the combined public spec. A11Y=1 also
 # runs the browser tests (more routes covered, slower).
@@ -206,7 +207,9 @@ openapi:
 	-$(MAKE) e2e
 	@if [ "$(A11Y)" = "1" ]; then $(MAKE) a11y || true; fi
 	@sleep 3
-	@for s in $(API_SERVICES); do $(DC) cp $$s:/tmp/openapi-capture.json services/$$s/openapi-responses.json >/dev/null 2>&1 && { [ -O services/$$s/openapi-responses.json ] || sudo chown $(shell id -u):$(shell id -g) services/$$s/openapi-responses.json; } && echo "captured $$s" || echo "nothing captured for $$s"; done
+	@for s in $(API_SERVICES); do $(DC) cp $$s:/tmp/openapi-capture.json services/$$s/openapi-responses.json >/dev/null 2>&1 && { [ -O services/$$s/openapi-responses.json ] || sudo chown $(shell id -u):$(shell id -g) services/$$s/openapi-responses.json; } && echo "captured $$s" || true; done
+	@# Every dealership runs the same code (services/dealership), so one of them records for all of them.
+	@$(DC) cp dealer-sahara:/tmp/openapi-capture.json services/dealership/openapi-responses.json >/dev/null 2>&1 && { [ -O services/dealership/openapi-responses.json ] || sudo chown $(shell id -u):$(shell id -g) services/dealership/openapi-responses.json; } && echo "captured dealership" || echo "nothing captured for dealership"
 	$(MAKE) up
 	$(MAKE) openapi-bundle ARGS=--normalize
 

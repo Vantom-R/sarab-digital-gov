@@ -1031,6 +1031,251 @@ check('Jisr audit: Health read the new address for care assignment', !!(await au
 check('a records path outside the five ministries is not found', (await mg(`/bank/persons/${momId}`)).status === 404);
 check('a person who does not exist cannot get records', (await mg(`/education/persons/${GHOST}/degrees`, { body: deg })).data?.error === 'person_not_found');
 check('every record-maintenance exchange in the audit names an employee', ((await A.req('/api/jisr/audit?limit=500')).data?.entries ?? []).filter((e) => e.purpose === 'record-maintenance').every((e) => /^employee:/.test(e.on_behalf_of ?? '')));
+
+// ---------------- Buying a NEW car from a dealership, paid from the citizen's own bank account ----------------
+// All of it with test people (deleted at the end of the run): the mother opens an account, is refused for
+// lack of money, takes a personal loan the bank decides from PROOFS alone, and buys a car — which the
+// Property & Vehicles Authority registers to her as its first owner, against the bank's signed receipt.
+console.log('Dealerships, payments and personal loans');
+{
+  const sonPw = `Sarab-son-${RUN}`;
+  const SONB = new Browser();
+  check('money: the buyer’s son can sign in again (own browser for his own money)', (await SONB.login(sonId, sonPw)).status === 200);
+  const show = async (who, slug) => (await who.req(`/api/dealer-${slug}/showroom`)).data;
+  const buyStart = (who, slug, body) => who.req(`/api/dealer-${slug}/purchases`, { body });
+  const complete = (who, slug, body) => who.req(`/api/dealer-${slug}/purchases/complete`, { body });
+  const mine = async (who, slug) => (await who.req(`/api/dealer-${slug}/purchases/mine`)).data?.purchase;
+  const recheck = async (who, slug) => (await who.req(`/api/dealer-${slug}/purchases/mine/check`, { body: {} })).data?.purchase;
+  const banking = async (who) => (await who.req('/api/identity/me/banking')).data;
+  /** Approve a consent request the company just created, and hand the dealer the consent. */
+  const approveConsent = async (who, start) => {
+    const reqId = String(start.data?.redirect ?? '').split('/').pop();
+    const view = (await who.req(`/api/consent/requests/${reqId}`)).data;
+    const ap = await who.req(`/api/consent/requests/${reqId}/approve`, { method: 'POST', body: {} });
+    return { reqId, view, consentId: ap.data?.consent_id };
+  };
+
+  // ---- the showroom: real brands, each company only its own ----
+  const harir = await show(M, 'harir');
+  const sahara = await show(M, 'sahara');
+  check('showroom: a company sells only the real brands it is the dealer for',
+    harir.cars.length > 10 && harir.cars.every((c) => harir.dealer.makes.includes(c.make_code))
+    && sahara.cars.every((c) => ['toyota', 'lexus'].includes(c.make_code)) && sahara.dealer.makes.join() === 'toyota,lexus',
+    { harir: harir.dealer.makes, sahara: [...new Set(sahara.cars.map((c) => c.make_code))] });
+  check('showroom: every car has both names, a body type, a trim, a colour, a model year and a price',
+    harir.cars.every((c) => c.make.ar && c.make.en && c.model.ar && c.model.en && c.body_type.ar && c.trim_name.en && c.color.ar
+      && c.year >= new Date().getUTCFullYear() && c.price > 10_000),
+    harir.cars[0]);
+  const cheapest = [...harir.cars].filter((c) => c.quantity > 0).sort((a, b) => a.price - b.price)[0];
+  const dear = [...sahara.cars].filter((c) => c.quantity > 0).sort((a, b) => b.price - a.price)[0];
+  check('showroom: prices differ by brand and trim (a Chinese hatchback is not a Lexus)', cheapest.price < dear.price / 2, { cheapest: cheapest.price, dear: dear.price });
+
+  // ---- what a dealership may ask for: the regulator's list AND its own ----
+  const over = await buyStart(M, 'harir', { sku: cheapest.sku, scenario: 'overreach' });
+  check('dealership asking for the birth date and the salary is refused by Idhn before the citizen sees it',
+    over.data?.status === 'rejected_by_policy' && /birth_date/.test(JSON.stringify(over.data.details ?? {})) && /monthly_income/.test(JSON.stringify(over.data.details ?? {})),
+    over.data);
+  const beyond = await buyStart(M, 'harir', { sku: cheapest.sku, scenario: 'beyond_own_list' });
+  check('…and so is a claim the regulator allows but the company itself never declared',
+    beyond.data?.status === 'rejected_by_policy' && /own declared data list/i.test(beyond.data.message ?? ''), beyond.data);
+  const pol = (await anon.req('/api/consent/policies')).data;
+  check('the regulator’s list for car dealerships, and each company’s own list, are published',
+    (pol?.policies ?? []).some((p) => p.sector === 'auto-retail' && !p.allowed_claims.some((c) => ['birth_date', 'monthly_income'].includes(c.name)))
+    && (pol?.companies ?? []).length === 7 && pol.companies.every((c) => c.allowed_claims.length <= 5),
+    pol?.companies?.map((c) => c.member));
+
+  // ---- a person who does not bank here cannot be asked for money ----
+  const noAcct = await buyStart(M, 'harir', { sku: cheapest.sku });
+  const noAcctC = await approveConsent(M, noAcct);
+  check('the consent asks for the name, an "over 18" proof and an address — and nothing else',
+    noAcctC.view?.claims?.map((c) => c.name).sort().join() === 'address_full,age_over_18,full_name,national_id'
+    && noAcctC.view?.purpose?.id === 'vehicle-purchase', noAcctC.view?.claims?.map((c) => c.name));
+  const noAcctDone = await complete(M, 'harir', { request_id: noAcctC.reqId, consent_id: noAcctC.consentId });
+  check('a buyer with no account at the bank: the payment request cannot even be created',
+    noAcctDone.data?.purchase?.status === 'failed' && noAcctDone.data.purchase.reason === 'payer_not_a_customer', noAcctDone.data?.purchase);
+
+  // ---- she opens an account (no forms, as before) — it starts empty ----
+  const ob = await M.req('/api/bank/onboarding/start', { body: { scenario: 'standard' } });
+  const obC = await approveConsent(M, ob);
+  const opened = await M.req('/api/bank/onboarding/complete', { body: { request_id: obC.reqId, consent_id: obC.consentId } });
+  check('she opens a bank account with proofs only; it starts with nothing in it',
+    ['opened', 'already_customer'].includes(opened.data?.status) && (await banking(M))?.account?.balance === 0, opened.data?.status);
+  const myBank = await banking(M);
+  check('the citizen sees her own account through Mithaq (balance, history, requests, loans)',
+    myBank?.account?.account_number === opened.data?.account?.number && Array.isArray(myBank.transactions) && myBank.loan_terms?.rate_percent > 0, myBank?.account);
+  check('…and that read is in her own "who accessed my data", as a bank read she asked for',
+    (await auditMine(M)).some((e) => e.target === 'bank-alwaha' && e.purpose === 'citizen-self-service'), (await auditMine(M)).map((e) => e.target).slice(0, 8));
+
+  // ---- not enough money: refused with a clear message, nothing taken ----
+  const poor = await buyStart(M, 'harir', { sku: cheapest.sku });
+  const poorC = await approveConsent(M, poor);
+  const poorDone = await complete(M, 'harir', { request_id: poorC.reqId, consent_id: poorC.consentId });
+  const poorPay = poorDone.data?.payment?.payment_id;
+  check('the dealership asks her bank for the price, and learns nothing about the account',
+    poorDone.data?.purchase?.status === 'payment_pending' && poorDone.data.payment?.amount === cheapest.price
+    && !/balance/.test(JSON.stringify(poorDone.data)), poorDone.data?.payment);
+  check('the payment request appears in her inbox with a link to approve it', await waitInbox(M, (n) => n.type === 'bank.payment.requested' && n.link === '/citizen/banking'));
+  const poorTry = await M.req(`/api/identity/me/payments/${poorPay}/approve`, { body: {} });
+  check('paying with too little money is refused, with the amount and the balance, and nothing is taken',
+    poorTry.status === 409 && poorTry.data?.error === 'insufficient_funds' && poorTry.data.details?.balance === 0
+    && (await banking(M))?.account?.balance === 0, poorTry.data);
+  const poorAfter = await recheck(M, 'harir');
+  check('…the dealership is told only that it was not paid: not the balance, not the bank’s reason',
+    poorAfter?.status === 'refused' && poorAfter.reason === 'not_paid' && !/balance|insufficient/i.test(JSON.stringify(poorAfter)), poorAfter?.reason);
+  check('no dealership ever read the citizen’s balance (there is no rule that would allow it)',
+    !(await auditMine(M)).some((e) => String(e.client ?? '').startsWith('dealer-') && e.target === 'bank-alwaha' && /banking/.test(e.path ?? '')));
+
+  // ---- a personal loan, decided from proofs only ----
+  const loan = (who, body) => who.req('/api/identity/me/loans', { body });
+  const noAcctLoan = await loan(SONB, { amount: 40_000, term_months: 24 });
+  check('loan: without an account at this bank there is nowhere to pay it, so it is declined',
+    noAcctLoan.data?.loan?.status === 'declined' && noAcctLoan.data.loan.reason === 'no_account', noAcctLoan.data?.loan);
+  // He opens an account of his own (proofs only, as his mother did) and tries again.
+  const sonOb = await SONB.req('/api/bank/onboarding/start', { body: { scenario: 'standard' } });
+  const sonObC = await approveConsent(SONB, sonOb);
+  const sonOpened = await SONB.req('/api/bank/onboarding/complete', { body: { request_id: sonObC.reqId, consent_id: sonObC.consentId } });
+  check('money: the son opens his own account the same way', ['opened', 'already_customer'].includes(sonOpened.data?.status), sonOpened.data?.status);
+  const notEmployed = await loan(SONB, { amount: 40_000, term_months: 24 });
+  check('loan: someone with no employment record is declined — "employed: no", from Labor’s signed proof',
+    notEmployed.data?.loan?.status === 'declined' && notEmployed.data.loan.reason === 'not_employed' && notEmployed.data.loan.employed === false, notEmployed.data?.loan);
+  const tooBig = await loan(M, { amount: 150_000, term_months: 60 });
+  check('loan: above the limit of her income BRACKET it is declined, with the limit named',
+    tooBig.data?.loan?.status === 'declined' && tooBig.data.loan.reason === 'over_limit' && tooBig.data.loan.max_amount === 60_000
+    && !!tooBig.data.loan.income_bracket?.en, tooBig.data?.loan);
+  const okLoan = await loan(M, { amount: 55_000, term_months: 36 });
+  const loanId = okLoan.data?.loan?.id;
+  check('loan: approved with the amount, the term and the monthly payment',
+    okLoan.status === 201 && okLoan.data.loan.status === 'offered' && okLoan.data.loan.amount === 55_000
+    && okLoan.data.loan.term_months === 36 && okLoan.data.loan.monthly_payment > 1_500 && okLoan.data.loan.total_payable > 55_000, okLoan.data?.loan);
+  check('loan: the agreement says the decision used proofs, and carries the bracket — never the salary',
+    /إثباتات/.test(okLoan.data?.loan?.agreement ?? '') && /income bracket/i.test(okLoan.data.loan.agreement)
+    && !okLoan.data.loan.agreement.includes('9000') && !JSON.stringify(okLoan.data.loan).includes('9000'), okLoan.data?.loan?.income_bracket);
+  check('loan: the bank asked Labor only for the proof, and never for the employment record or the salary',
+    (await auditMine(M)).some((e) => e.client === 'bank-alwaha' && e.target === 'labor' && e.purpose === 'loan-assessment' && /employment-proof/.test(e.path ?? ''))
+    && !(await auditMine(M)).some((e) => e.client === 'bank-alwaha' && e.target === 'labor' && /employment$/.test(e.path ?? '')),
+    (await auditMine(M)).filter((e) => e.client === 'bank-alwaha').map((e) => `${e.target}${e.path}`));
+  check('loan: a second application while one is waiting is refused', (await loan(M, { amount: 10_000, term_months: 12 })).data?.error === 'loan_in_progress');
+  const accepted = await M.req(`/api/identity/me/loans/${loanId}/accept`, { body: {} });
+  check('loan: she signs the agreement with her own key and the money is paid in at once',
+    accepted.status === 200 && accepted.data?.loan?.status === 'active' && accepted.data.balance === 55_000, accepted.data);
+  const afterLoan = await banking(M);
+  check('loan: the deposit is in the transaction history, with the running balance',
+    afterLoan.transactions[0]?.kind === 'loan' && afterLoan.transactions[0].direction === 'in' && afterLoan.transactions[0].balance_after === 55_000, afterLoan.transactions?.[0]);
+  const docs = (await M.req('/api/identity/me/signatures')).data?.signatures ?? [];
+  check('loan: the signed agreement is in her documents', docs.some((d) => d.title.includes(loanId)), docs.map((d) => d.title));
+  check('the citizen is told the loan was approved and then paid in (in her own language)',
+    await waitInbox(M, (n) => n.type === 'bank.loan.approved') && await waitInbox(M, (n) => n.type === 'bank.loan.disbursed'));
+
+  // ---- buying the car: payment, then the FIRST registration ----
+  const buy = await buyStart(M, 'harir', { sku: cheapest.sku });
+  const buyC = await approveConsent(M, buy);
+  const buyDone = await complete(M, 'harir', { request_id: buyC.reqId, consent_id: buyC.consentId });
+  const payId = buyDone.data?.payment?.payment_id;
+  check('buying: the company receives the name, "over 18: yes" and an address — and no birth date',
+    buyDone.data?.purchase?.status === 'payment_pending' && buyDone.data.purchase.buyer_name?.en?.includes(`Test${tag}`)
+    && !!buyDone.data.purchase.buyer_address && !/birth_date|\d{4}-\d{2}-\d{2}/.test(JSON.stringify(buyDone.data.purchase.buyer_name ?? {})), buyDone.data?.purchase);
+  const payView = (await banking(M)).payment_requests.find((p) => p.id === payId);
+  check('buying: she is shown exactly what she is authorising (payee, amount, and the text she will sign)',
+    payView?.status === 'pending' && payView.amount === cheapest.price && /أمر دفع/.test(payView.contract) && /Payment authorisation/.test(payView.contract)
+    && payView.contract.includes(String(cheapest.price)) && payView.contract.includes(momId), payView?.contract?.slice(0, 120));
+  // Approved TWICE at the same moment (a double-tap, or an attacker replaying the request): one
+  // conditional debit decides it, so exactly one can win and the money can only move once.
+  const both = await Promise.all([M.req(`/api/identity/me/payments/${payId}/approve`, { body: {} }), M.req(`/api/identity/me/payments/${payId}/approve`, { body: {} })]);
+  const paid = both.find((r) => r.status === 200) ?? both[0];
+  check('buying: she approves, signs the authorisation, and the money moves',
+    paid.status === 200 && paid.data?.payment?.status === 'paid' && paid.data.balance === 55_000 - cheapest.price, paid.data?.balance);
+  check('buying: two approvals of the same payment at the same moment — exactly one goes through, debited once',
+    both.filter((r) => r.status === 200).length === 1 && both.some((r) => r.data?.error === 'not_pending')
+    && (await banking(M)).account.balance === 55_000 - cheapest.price, both.map((r) => `${r.status}:${r.data?.error ?? 'ok'}`));
+  check('buying: approving it again later changes nothing', (await M.req(`/api/identity/me/payments/${payId}/approve`, { body: {} })).data?.error === 'not_pending');
+  let reg = await recheck(M, 'harir');
+  for (let i = 0; i < 20 && reg?.status !== 'registered'; i++) { await sleep(400); reg = await recheck(M, 'harir'); }
+  check('buying: the Authority registers the car to her as its FIRST owner, with a new plate',
+    reg?.status === 'registered' && /^[؀-ۿ]/.test(reg.plate ?? '') && new Date(reg.registration_expiry).getUTCFullYear() >= new Date().getUTCFullYear() + 2, reg);
+  const assets = (await M.req('/api/identity/me/assets')).data;
+  const bought = (assets?.vehicles ?? []).find((v) => v.plate === reg?.plate);
+  check('buying: the car is in her own vehicles, with the catalog’s names in both languages',
+    !!bought && bought.make_code === cheapest.make_code && bought.model_code === cheapest.model_code && bought.year === cheapest.year
+    && bought.make.ar && bought.model.en && bought.status === 'valid', bought);
+  check('buying: the payment left a purchase line in her history, naming the dealership',
+    (await banking(M)).transactions.some((x) => x.kind === 'purchase' && x.direction === 'out' && x.amount === cheapest.price && /طريق الحرير|Silk Road/.test(JSON.stringify(x))));
+  check('buying: the signed authorisation is in her documents, and she is told the car is hers',
+    ((await M.req('/api/identity/me/signatures')).data?.signatures ?? []).some((d) => d.title.includes(payId))
+    && await waitInbox(M, (n) => n.type === 'property.vehicle.first_registered' && n.body.en.includes(reg.plate)));
+  check('buying: the audit chain shows the whole path — consent, payment, the first registration and the "over 18" proof',
+    (await auditMine(M)).some((e) => e.client === 'dealer-harir' && e.target === 'bank-alwaha' && e.purpose === 'vehicle-payment')
+    && (await auditMine(M)).some((e) => e.client === 'dealer-harir' && e.target === 'property' && e.purpose === 'first-registration')
+    && (await auditMine(M)).some((e) => e.client === 'property' && e.target === 'mithaq' && e.purpose === 'adulthood-check'),
+    (await auditMine(M)).filter((e) => e.purpose?.startsWith('vehicle-') || e.purpose === 'first-registration').map((e) => `${e.client}->${e.target}:${e.purpose}`));
+
+  // ---- declining a payment ----
+  const cancelBuy = await buyStart(M, 'sahara', { sku: dear.sku });
+  const cancelC = await approveConsent(M, cancelBuy);
+  const cancelDone = await complete(M, 'sahara', { request_id: cancelC.reqId, consent_id: cancelC.consentId }).catch(() => null);
+  const cancelPay = cancelDone?.data?.payment?.payment_id;
+  if (cancelPay) {
+    const declined = await M.req(`/api/identity/me/payments/${cancelPay}/decline`, { body: {} });
+    check('a payment request can be declined: nothing is taken and no car is registered',
+      declined.data?.payment?.status === 'declined' && (await banking(M)).account.balance === 55_000 - cheapest.price, declined.data?.payment);
+  } else {
+    check('a payment request can be declined: nothing is taken and no car is registered', false, cancelDone?.data);
+  }
+
+  // ---- a minor can neither buy nor borrow ----
+  const minorBuy = await buyStart(Y, 'harir', { sku: cheapest.sku });
+  const minorC = await approveConsent(Y, minorBuy);
+  const minorDone = await complete(Y, 'harir', { request_id: minorC.reqId, consent_id: minorC.consentId });
+  check('a 16-year-old cannot buy a car: the company sees "over 18: no" and nothing else, and refuses',
+    minorDone.data?.purchase?.status === 'refused' && minorDone.data.purchase.reason === 'under_18'
+    && !minorDone.data.purchase.payment_id && !/\d{4}-\d{2}-\d{2}/.test(JSON.stringify(minorDone.data.purchase.buyer_name ?? '')), minorDone.data?.purchase);
+  const minorLoan = await loan(Y, { amount: 20_000, term_months: 24 });
+  check('…and cannot borrow either: the bank refuses on an "over 18" proof, never a birth date',
+    minorLoan.data?.loan?.status === 'declined' && minorLoan.data.loan.reason === 'under_18', minorLoan.data?.loan);
+
+  // ---- paying with the key on her own phone (device-held key) ----
+  // Her balance is now too small for any car, which is exactly what this needs: the bank verifies the
+  // signature her DEVICE made and only then refuses for lack of money. Nothing moves.
+  const mdev = await deviceKeyPair();
+  const mEnrol = await M.req('/api/identity/me/device-key/options', { method: 'POST', body: {} });
+  const mKey = await M.req('/api/identity/me/device-key', { body: { ceremony_id: mEnrol.data?.ceremony_id, assertion: mpk.authenticate(mEnrol.data.options), public_jwk: mdev.publicJwk } });
+  check('device key: she moves her signing key to her own phone', mKey.data?.ok === true && mKey.data.server_holds_private_key === false, mKey.data);
+  const devBuy = await buyStart(M, 'sahara', { sku: dear.sku });
+  const devC = await approveConsent(M, devBuy);
+  // With the key on the device, the proofs are built there: Mithaq hands the wallet its credentials.
+  const devClaims = (devC.view?.claims ?? []).map((c) => c.name);
+  const devWallet = await M.req('/api/identity/me/ceremonies', { body: { purpose: 'wallet', input: { consent_id: devC.consentId, claims: devClaims } } });
+  const devCreds = (await M.req(`/api/identity/me/ceremonies/${devWallet.data?.ceremony_id}/complete`, { body: { assertion: mpk.authenticate(devWallet.data.options) } })).data;
+  const devPres = [];
+  for (const c of devCreds?.credentials ?? []) devPres.push({ credential: c.credential, vct: c.vct, issuer: c.issuer, presentation: await devicePresent(c.sd_jwt, devClaims, mdev.privateKey, devC.view.audience, devC.view.nonce) });
+  await M.req(`/api/consent/consents/${devC.consentId}/presentations`, { body: { presentations: devPres } });
+  const devDone = await complete(M, 'sahara', { request_id: devC.reqId, consent_id: devC.consentId });
+  const devPay = devDone.data?.payment?.payment_id;
+  check('device key: the dealership gets her proofs from the device and asks her bank for the price',
+    !!devPay && devDone.data?.purchase?.status === 'payment_pending', devDone.data?.purchase);
+  check('device key: Mithaq refuses to sign the payment authorisation for her',
+    (await M.req(`/api/identity/me/payments/${devPay}/approve`, { body: {} })).data?.error === 'device_signature_required');
+  const payCer = await M.req('/api/identity/me/ceremonies', { body: { purpose: 'banking', input: { kind: 'payment', id: devPay } } });
+  const payWrong = await M.req(`/api/identity/me/ceremonies/${payCer.data?.ceremony_id}/complete`, {
+    body: { assertion: mpk.authenticate(payCer.data.options), jws: await es256(mdev.privateKey, { alg: 'ES256', kid: payCer.data.kid }, payCer.data.payload_json.replace(/"amount":\d+/, '"amount":1')) } });
+  check('device key: a signature over a changed amount is rejected before anything is sent to the bank', payWrong.data?.error === 'bad_signature', payWrong.data);
+  const payCer2 = await M.req('/api/identity/me/ceremonies', { body: { purpose: 'banking', input: { kind: 'payment', id: devPay } } });
+  const payOk = await M.req(`/api/identity/me/ceremonies/${payCer2.data?.ceremony_id}/complete`, {
+    body: { assertion: mpk.authenticate(payCer2.data.options), jws: await es256(mdev.privateKey, { alg: 'ES256', kid: payCer2.data.kid }, payCer2.data.payload_json) } });
+  check('device key: the authorisation signed on the device is verified by the bank — which then refuses only for lack of money',
+    payOk.status === 409 && payOk.data?.error === 'insufficient_funds', payOk.data);
+  check('device key: nothing moved and no second car was registered',
+    (await banking(M)).account.balance === 55_000 - cheapest.price
+    && (await recheck(M, 'sahara'))?.status !== 'registered', { balance: (await banking(M)).account?.balance });
+
+  // ---- a seeded citizen's balance and history, read only ----
+  const laylaBank = await banking(L);
+  check('a long-standing customer sees her balance and her recent movements, newest first',
+    laylaBank?.account?.balance === 38_000 && laylaBank.transactions.length >= 10
+    && laylaBank.transactions.every((x) => x.balance_after >= 0 && x.description?.ar && x.amount > 0)
+    && new Date(laylaBank.transactions[0].at) >= new Date(laylaBank.transactions[1].at), { balance: laylaBank?.account?.balance, n: laylaBank?.transactions?.length });
+  check('…and the bank page of her browser shows the same balance',
+    (await L.req('/api/bank/me')).data?.account?.balance === 38_000 || (await L.req('/api/bank/me')).data?.customer === null);
+}
 }
 
 console.log('No destructive endpoints exposed');
@@ -1253,6 +1498,16 @@ check('feed: marriage and divorce, with both spouses and the employee', !!fFind(
 check('feed: address change, new job, new degree, vehicle registered / transferred / renewed', ['registry.address.changed', 'labor.employment.changed', 'education.record.changed', 'property.vehicle.registered', 'property.vehicle.transferred', 'property.vehicle.renewed'].every((ty) => fFind(ty)), [...new Set(fm.map((m) => m.type))].join(','));
 check('feed: a new job names the employer and title', !!fFind('labor.employment.changed', (t) => t.includes('وظيفة جديدة')));
 check('feed: delegation granted and revoked', !!fFind('mithaq.delegation.granted', (t) => t.includes('منح تفويض')) && !!fFind('mithaq.delegation.revoked'));
+check('feed: a payment requested, paid and refused — the payee and the amount, never a balance',
+  !!fFind('bank.payment.requested', (t) => t.includes('طلب دفع من حساب بنكي') && /طريق الحرير/.test(t))
+  && !!fFind('bank.payment.completed', (t) => /دينار سرابي/.test(t)) && !!fFind('bank.payment.refused', (t) => t.includes('الرصيد لا يكفي'))
+  && !fm.some((m) => m.type.startsWith('bank.') && /الرصيد: \d/.test(m.text)),
+  [fFind('bank.payment.requested')?.text, fFind('bank.payment.refused')?.text]);
+check('feed: a loan approved, declined and paid in — with the bracket, never a salary',
+  !!fFind('bank.loan.approved', (t) => t.includes('موافقة على تمويل شخصي') && t.includes('إثباتات')) && !!fFind('bank.loan.declined') && !!fFind('bank.loan.disbursed'),
+  [...new Set(fm.filter((m) => m.type.startsWith('bank.loan')).map((m) => m.type))].join(','));
+check('feed: a new car registered to its first owner names the dealership and the plate',
+  !!fFind('property.vehicle.first_registered', (t) => t.includes('المعرض') && t.includes('رخصة السير سارية حتى')), fFind('property.vehicle.first_registered')?.text);
 // No message may contain anything that looks like a one-time code: national IDs, dates and prices
 // (a sale message says what the car cost) are the only long numbers allowed.
 const noCodes = (text) => !/\b\d{6,8}\b(?!\))/.test(text.replace(/\(1\d{9}\)/g, '').replace(/\d{4}-\d{2}-\d{2}/g, '').replace(/\d+ (?:دينار سرابي|Sarabi dinars)/g, ''));

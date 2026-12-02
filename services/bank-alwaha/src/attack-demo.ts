@@ -30,6 +30,24 @@ await attempt('read the full civil record (incl. birth date) directly from the C
 await attempt('ask Labor for the exact salary', () =>
   jisrCall({ target: 'labor', method: 'GET', path: `/x/persons/${victim}/employment`, purpose: 'kyc-refresh', subject: victim }));
 
+// Lending: the bank may ask for a PROOF ("employed: yes/no" + a bracket). It must not be able to turn
+// that into the exact salary, by any route or purpose.
+await attempt('ask Labor for the exact salary with the purpose it uses for lending', () =>
+  jisrCall({ target: 'labor', method: 'GET', path: `/x/persons/${victim}/employment`, purpose: 'loan-assessment', subject: victim }));
+
+await attempt('find an exact salary inside the income proof Labor signs for lending', async () => {
+  const r = await jisrCall<{ proof: string }>({ target: 'labor', method: 'GET', path: `/x/persons/${victim}/employment-proof`, purpose: 'loan-assessment', subject: victim });
+  const claims = JSON.parse(Buffer.from(r.proof.split('.')[1]!, 'base64url').toString());
+  if ('monthly_income' in claims || typeof claims.income_bracket !== 'string') return claims;  // would be a leak
+  throw Object.assign(new Error(`the proof carries only ${Object.keys(claims).filter((k) => !['iss', 'sub', 'aud', 'iat', 'exp'].includes(k)).join(', ')}`), { code: 'proof_has_no_salary' });
+});
+
+await attempt('register a vehicle to a citizen (only a licensed car dealership may)', () =>
+  jisrCall({
+    target: 'property', method: 'POST', path: '/x/vehicles/first-registration', purpose: 'first-registration', subject: victim,
+    body: { owner_id: victim, make_code: 'toyota', model_code: 'camry', year: new Date().getUTCFullYear(), color_index: 0, price: 1, receipt: 'eyJhbGciOiJub25lIn0.e30.' },
+  }));
+
 await attempt('use an allowed route with an undeclared purpose ("marketing")', () =>
   jisrCall({ target: 'idhn', method: 'POST', path: '/x/requests', purpose: 'marketing', body: { claims: ['full_name'], return_url: '/bank/callback' } }));
 

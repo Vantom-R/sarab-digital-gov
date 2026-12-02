@@ -25,7 +25,8 @@ coding agent) under the author's direction, and it contains **fake data only**.
 | Consent | **Idhn** (إذن) | A company asks for specific claims; the regulator's allow-list is enforced automatically; the citizen approves, denies or revokes |
 | Ministries | Civil Registry, Education, Health, Labor & Social Insurance, Property & Vehicles | Each with its own database and no direct access to the others |
 | Event bus | NATS JetStream | Life events ("a baby was born") reach every ministry that needs them; signed, least-privilege, audited |
-| Demo company | **Bank Al-Waha** (بنك الواحة) | Opens an account with no forms: identity + consent + a selective-disclosure proof |
+| Demo company | **Bank Al-Waha** (بنك الواحة) | Opens an account with no forms: identity + consent + a selective-disclosure proof. Holds the citizens' balances and transaction history, moves money only on the citizen's own signature, and lends from proofs alone |
+| Demo companies | **Seven car dealerships** | Private companies selling the real car brands. Each has its own service, database, key, private network and allowed-data list |
 | Web portal | — | Arabic (right-to-left) first, and English; citizen, bank, service-centre and admin views |
 
 ## Architecture in brief
@@ -65,6 +66,23 @@ coding agent) under the author's direction, and it contains **fake data only**.
   a database guarantee, so two buyers can never both be promised the same car. An offer expires by itself
   after 72 hours, the seller can cancel until the buyer accepts, a delegate needs a separate "sell"
   permission, and a service-centre employee can do it for a citizen who is present.
+* **Buying a new car from a dealership.** The citizen browses a company's showroom and presses Buy. The
+  company asks, through Idhn, for the least it needs to register the car: name, an "over 18: yes/no" proof
+  and an address — never a birth date, and nothing about money. It then asks the citizen's bank for the
+  price; the answer says only that a request was created, never the balance. The citizen approves the
+  payment in the portal with a fresh confirmation (passkey, or password + one-time code) and signs the
+  bank's own authorisation text with their own key; the bank verifies that signature itself, debits in one
+  conditional transaction that can never go below zero, and hands the company a **signed receipt**. Only
+  then does the Property & Vehicles Authority register the car to the buyer as its first owner — checking
+  the receipt (right payer, payee and amount), that the company is the dealer for that make, and that the
+  buyer is an adult. One payment can register at most one car, ever.
+* **Money and personal loans.** Every citizen's account has a balance and a transaction history, which the
+  citizen sees through Mithaq, so each look is an audited exchange in their own "who accessed my data". A
+  personal loan is decided from **proofs only**: "employed: yes/no" and an income bracket, both signed by
+  the Ministry of Labor. There is no access rule by which the bank could read the employment record or the
+  exact salary — and the proof itself carries no amount. The bank approves or declines with a clear reason,
+  the citizen accepts by signing the agreement, and the money is in the account at once, to spend wherever
+  they like. The bank and the dealership never talk about the citizen beyond that one payment request.
 * **A real vehicle catalog.** The vehicle register uses real makes and models — 39 makes and 254 models
   with their body types and the model years each was sold in, named in Arabic and English — the one piece
   of non-fictional data in Sarab. A record stores the catalog codes, so one catalog change renames every
@@ -84,7 +102,7 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 ## Run it locally
 
-You need Docker with Compose v2, `make`, and about 2 GB of free RAM. Linux is tested; on macOS or Windows
+You need Docker with Compose v2, `make`, and about 3 GB of free RAM (37 containers). Linux is tested; on macOS or Windows
 use Docker Desktop.
 
 ```sh
@@ -102,6 +120,9 @@ Then open **http://localhost:18090**.
   * Yousef Al-Nakhli `1100000056`: aged 16, so the bank refuses him without seeing his birth date.
   * Omar Al-Nakhli `1100000031`: acts for his father Saleh as a delegate.
   * Saleh Al-Nakhli `1100000015`: elderly father; delegation and service-centre demos.
+  * Money: Layla has 38,000 Sarabi dinars (enough for a loan demo, not for a new car), Omar 2,800 (the
+    "not enough balance" case), Saleh 96,000 and Aminah 158,000 — so buying a car, being refused, and
+    taking a loan first can all be demonstrated with the seeded citizens.
   * The rest of the generated population: run `make citizens` to list them.
 * **One-time codes.** Every code (sign-in, activation, service-centre) normally goes to a Telegram chat,
   standing in for SMS. Without a bot configured, the notifier runs in **console mode** and prints every
@@ -116,7 +137,7 @@ Then open **http://localhost:18090**.
   example, `GATEWAY_PORT=18190` and `COMPOSE_PROJECT_NAME=sarab2`. The portal is then at
   http://localhost:18190, and the containers, volumes and images are all named `sarab2`, so the two copies
   share nothing.
-* `all predefined address pools have been fully subnetted`: Sarab uses 22 small Docker networks (one per
+* `all predefined address pools have been fully subnetted`: Sarab uses 36 small Docker networks (one per
   member and per database, for isolation), and Docker's default pools run out after about 30 networks on a
   machine. Remove unused networks (`docker network prune`), or give Docker more pools with
   `default-address-pools` in `/etc/docker/daemon.json`.
@@ -141,15 +162,19 @@ The portal was built for screen-reader users from the start, in Arabic and Engli
 
 The project includes its own attack suites, run from the machine itself:
 
-* `make redteam`: about 85 attacks through the gateway. They cover sign-in and one-time-code brute force and races, forged
+* `make redteam`: about 107 attacks through the gateway. They cover sign-in and one-time-code brute force and races, forged
   and altered session tokens, privilege escalation, other citizens' data (IDOR), consent and proof abuse,
   vehicle sales (selling a car you do not own, accepting an offer meant for someone else, two buyers at
-  the same moment, replaying an acceptance), injection, path traversal, SSRF, XSS, CORS and CSRF.
-* `make redteam-inside`: 47 attempts in which an attacker who already controls one container (the gateway,
-  the bank, the operations container, Jisr or Mithaq) tries to go further — among them a compromised
-  identity service trying to change the price after a sale contract was signed, to sign it with its own
-  key, or to accept an offer for someone who is not the buyer. It also includes a "perfect" audit-log
-  rewrite on a copy restored from a backup.
+  the same moment, replaying an acceptance), money (paying from someone else's account, two approvals of
+  one payment at the same moment, spending more than the balance, a dealership asking for more data than
+  it may, accepting someone else's loan offer), injection, path traversal, SSRF, XSS, CORS and CSRF.
+* `make redteam-inside`: 66 attempts in which an attacker who already controls one container (the gateway,
+  the bank, the operations container, Jisr, Mithaq or a car dealership) tries to go further — among them a
+  compromised identity service trying to change the price after a sale contract was signed or the amount
+  after a payment was authorised, to sign with its own key, or to pay someone else's bill from an account;
+  a compromised dealership reading a balance or a salary, or registering a car with a receipt it signed
+  itself; and a compromised bank looking for an exact salary inside the proof it is allowed to get. It also
+  includes a "perfect" audit-log rewrite on a copy restored from a backup.
 
 Fixes made after these runs include:
 * consent bound to its own request;
@@ -162,9 +187,11 @@ Fixes made after these runs include:
 * message templates built by the notifier itself, so a compromised identity service cannot send arbitrary text;
 * a sale contract whose signatures the Property Authority verifies itself, against the keys the identity
   service publishes, so not even that service can change a signed price or sign as the wrong person;
+* payment authorisations that cover the amount and are verified by the bank itself, so no amount can be
+  changed after the citizen signed it, and a payee that is told only whether it was paid — never why not;
 * hourly off-server anchors.
 
-In the most recent run, 84 of 86 gateway attacks and 47 of 47 inside-container attacks were blocked. The
+In the most recent run, 105 of 107 gateway attacks and 66 of 66 inside-container attacks were blocked. The
 remaining two are low-severity design trade-offs and are not described here.
 
 ## Honest notes

@@ -49,3 +49,14 @@ CREATE INDEX IF NOT EXISTS consents_subject_idx ON consents (subject, granted_at
 ALTER TABLE consent_requests ADD COLUMN IF NOT EXISTS nonce text;
 ALTER TABLE consents ADD COLUMN IF NOT EXISTS held_presentations jsonb;
 ALTER TABLE consents ADD COLUMN IF NOT EXISTS held_at timestamptz;
+
+-- A company's OWN declared data list, inside the regulator's list for its sector. Both are enforced:
+-- the regulator caps what a sector may ever ask for, and a company is held to what it declared it needs.
+CREATE TABLE IF NOT EXISTS company_policies (
+  member          text PRIMARY KEY,
+  sector          text NOT NULL,
+  name_ar         text NOT NULL,
+  name_en         text NOT NULL,
+  allowed_claims  text[] NOT NULL,
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);

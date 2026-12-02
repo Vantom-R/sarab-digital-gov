@@ -86,7 +86,7 @@ const signaturePayload = (x: { saleId: string; plate: string; contractHash: stri
 });
 
 /** Keeps the signed contract in a person's documents ("Sign a document" shows it, and anyone can verify it). */
-async function keepDocument(db: Db, subjects: string[], payload: { title: string; doc_sha256: string }, jws: string): Promise<void> {
+export async function keepDocument(db: Db, subjects: string[], payload: { title: string; doc_sha256: string }, jws: string): Promise<void> {
   for (const subject of [...new Set(subjects)]) {
     if (!(await db.query('SELECT 1 FROM accounts WHERE subject = $1', [subject])).rowCount) continue;
     await db.query('INSERT INTO signatures (id, subject, title, doc_sha256, jws) VALUES ($1,$2,$3,$4,$5)', [randomId(9), subject, payload.title, payload.doc_sha256, jws]);

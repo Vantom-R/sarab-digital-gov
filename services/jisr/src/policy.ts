@@ -3,6 +3,7 @@
 // and — when requires_consent — the request carries a consent id.
 // `method` may list several methods ("GET|POST"); a path ending in "/**" also matches deeper paths.
 import { RECORD_MINISTRIES, RECORD_PURPOSE } from '#shared/records.ts';
+import { DEALERS } from '#shared/dealers.ts';
 
 export const MEMBER_URLS: Record<string, string> = {
   'mithaq': 'http://identity:3000',
@@ -13,6 +14,8 @@ export const MEMBER_URLS: Record<string, string> = {
   'health': 'http://health:3000',
   'labor': 'http://labor:3000',
   'property': 'http://property:3000',
+  // One container per car dealership (services/dealership), each its own member.
+  ...Object.fromEntries(DEALERS.map((d) => [d.id, `http://${d.id}:3000`])),
 };
 
 export interface RuleSeed {
@@ -165,6 +168,78 @@ export const RULES: RuleSeed[] = [
     client: 'property', target: 'civil-registry', method: 'GET', path_pattern: '/x/persons/:id/name',
     purposes: ['ownership-transfer'],
     description: 'In a vehicle sale each party is shown the other party’s NAME only, read at the source',
+  },
+  // ---- Buying a NEW car from a dealership, paid from the citizen's own bank account ----
+  // Every dealership gets exactly the same four rules, and nothing else: it can ask the citizen for the
+  // data on its own list, ask the bank for money, ask how its own payment went, and have the car
+  // registered. It cannot read a balance, a salary, a birth date or anyone else's payment.
+  ...DEALERS.flatMap((d): RuleSeed[] => [
+    {
+      client: d.id, target: 'idhn', method: 'POST', path_pattern: '/x/requests',
+      purposes: ['vehicle-purchase'],
+      description: `${d.name.en} asks a citizen for the name, "over 18" proof and address it needs to register a car (checked against the regulator's list for car dealerships AND this company's own list)`,
+    },
+    {
+      client: d.id, target: 'idhn', method: 'GET', path_pattern: '/x/consents/:id/presentation',
+      purposes: ['vehicle-purchase'], requires_consent: true,
+      description: `${d.name.en} fetches the proofs the citizen approved`,
+    },
+    {
+      client: d.id, target: 'bank-alwaha', method: 'POST', path_pattern: '/x/payments',
+      purposes: ['vehicle-payment'], requires_consent: true,
+      description: `${d.name.en} asks the citizen's bank for the price of the car; the answer says nothing about the account or its balance`,
+    },
+    {
+      client: d.id, target: 'bank-alwaha', method: 'GET', path_pattern: '/x/payment-requests/:id',
+      purposes: ['vehicle-payment'],
+      description: `${d.name.en} asks how its OWN payment request ended (and gets the bank's signed receipt once it was paid)`,
+    },
+    {
+      client: d.id, target: 'property', method: 'POST', path_pattern: '/x/vehicles/first-registration',
+      purposes: ['first-registration'], requires_consent: true,
+      description: `${d.name.en} has the car registered to its first owner, handing over the bank's signed receipt`,
+    },
+    {
+      client: 'bank-alwaha', target: d.id, method: 'POST', path_pattern: '/x/payments/:id/settled',
+      purposes: ['vehicle-payment'],
+      description: `The bank tells ${d.name.en} that its payment request was paid (only the payee is told)`,
+    },
+  ]),
+  // ---- The citizen's own money at Bank Al-Waha, through Mithaq ----
+  {
+    client: 'mithaq', target: 'bank-alwaha', method: 'GET', path_pattern: '/x/persons/:id/banking',
+    purposes: ['citizen-self-service'],
+    description: 'Mithaq shows a citizen their own balance, transactions, payment requests and loans (and the read appears in their own access log)',
+  },
+  {
+    client: 'mithaq', target: 'bank-alwaha', method: 'POST', path_pattern: '/x/payment-requests/:id/**',
+    purposes: ['payment-approval'],
+    description: 'The citizen approves a payment (signing the authorisation with their own key, after a fresh confirmation) or declines it',
+  },
+  {
+    client: 'mithaq', target: 'bank-alwaha', method: 'POST', path_pattern: '/x/loan-applications',
+    purposes: ['loan-application'],
+    description: 'The citizen applies for a personal loan at their bank',
+  },
+  {
+    client: 'mithaq', target: 'bank-alwaha', method: 'POST', path_pattern: '/x/loans/:id/**',
+    purposes: ['loan-application'],
+    description: 'The citizen accepts a loan offer (signing the agreement) or turns it down',
+  },
+  {
+    client: 'bank-alwaha', target: 'labor', method: 'GET', path_pattern: '/x/persons/:id/employment-proof',
+    purposes: ['loan-assessment'],
+    description: 'For a loan decision the bank gets "employed: yes/no" and an income BRACKET, signed by the Ministry of Labor — there is no rule that lets it read the employment record or the exact salary',
+  },
+  {
+    client: 'bank-alwaha', target: 'mithaq', method: 'GET', path_pattern: '/x/persons/:id/adulthood',
+    purposes: ['adulthood-check'],
+    description: 'Before lending, the bank asks Mithaq for an "over 18" proof — a signed yes/no, never a birth date',
+  },
+  {
+    client: 'bank-alwaha', target: 'mithaq', method: 'GET', path_pattern: '/x/citizens/:id/signing-keys',
+    purposes: ['signature-check'],
+    description: 'The bank fetches a citizen’s public signing keys to verify their signature on a payment authorisation or a loan agreement itself',
   },
 ];
 

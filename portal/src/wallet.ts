@@ -52,7 +52,7 @@ export async function enrolDeviceKey(subject: string): Promise<string> {
 export class NoDeviceKeyHere extends Error {}
 
 /** A device-signed action: Mithaq fixes the payload, the passkey confirms, the device signs. */
-export async function ceremony<T = any>(subject: string, purpose: 'document' | 'mandate' | 'sale' | 'wallet', input: Record<string, unknown>): Promise<T> {
+export async function ceremony<T = any>(subject: string, purpose: 'document' | 'mandate' | 'sale' | 'banking' | 'wallet', input: Record<string, unknown>): Promise<T> {
   const key = await getDeviceKey(subject);
   if (!key) throw new NoDeviceKeyHere('The signing key is on another device');
   const c = await api<{ ceremony_id: string; options: any; payload_json: string | null; kid: string }>('/api/identity/me/ceremonies', { body: { purpose, input } });

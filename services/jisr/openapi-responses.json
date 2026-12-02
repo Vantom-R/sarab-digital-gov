@@ -802,6 +802,29 @@
   }
  },
  "POST /api/jisr/audit/verify": {
+  "200": {
+   "properties": {
+    "entries": {
+     "type": "integer"
+    },
+    "head": {
+     "type": "string"
+    },
+    "head_seq": {
+     "type": "integer"
+    },
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "entries",
+    "head",
+    "head_seq",
+    "ok"
+   ],
+   "type": "object"
+  },
   "401": {
    "properties": {
     "error": {
@@ -826,6 +849,46 @@
       "null",
       "string"
      ]
+    },
+    "account": {
+     "properties": {
+      "account_number": {
+       "type": "string"
+      },
+      "balance": {
+       "type": "integer"
+      },
+      "currency": {
+       "type": "string"
+      },
+      "holder_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "opened_at": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     "required": [
+      "account_number",
+      "balance",
+      "currency",
+      "holder_name",
+      "opened_at"
+     ],
+     "type": "object"
     },
     "address": {
      "properties": {
@@ -899,6 +962,12 @@
       "type": "integer"
      },
      "type": "array"
+    },
+    "amount": {
+     "type": "integer"
+    },
+    "balance": {
+     "type": "integer"
     },
     "base_income": {
      "type": "integer"
@@ -2062,6 +2131,21 @@
     "days_left": {
      "type": "integer"
     },
+    "dealer": {
+     "properties": {
+      "ar": {
+       "type": "string"
+      },
+      "en": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ar",
+      "en"
+     ],
+     "type": "object"
+    },
     "decided_at": {
      "format": "date-time",
      "type": "string"
@@ -2606,6 +2690,9 @@
          },
          "x": {
           "type": "string"
+         },
+         "y": {
+          "type": "string"
          }
         },
         "required": [
@@ -2622,6 +2709,223 @@
        "device_bound",
        "kid",
        "public_jwk"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "loan": {
+     "properties": {
+      "agreement": {
+       "type": "string"
+      },
+      "agreement_sha256": {
+       "type": "string"
+      },
+      "amount": {
+       "type": "integer"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "decided_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "disbursed_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "employed": {
+       "type": "boolean"
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "income_bracket": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "max_amount": {
+       "type": "integer"
+      },
+      "monthly_payment": {
+       "type": "integer"
+      },
+      "rate_percent": {
+       "type": "number"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "term_months": {
+       "type": "integer"
+      },
+      "total_payable": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "agreement",
+      "agreement_sha256",
+      "amount",
+      "created_at",
+      "decided_at",
+      "disbursed_at",
+      "employed",
+      "expires_at",
+      "id",
+      "income_bracket",
+      "max_amount",
+      "monthly_payment",
+      "rate_percent",
+      "reason",
+      "status",
+      "term_months",
+      "total_payable"
+     ],
+     "type": "object"
+    },
+    "loan_terms": {
+     "properties": {
+      "max_amount": {
+       "type": "integer"
+      },
+      "min_amount": {
+       "type": "integer"
+      },
+      "rate_percent": {
+       "type": "number"
+      },
+      "terms": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "max_amount",
+      "min_amount",
+      "rate_percent",
+      "terms"
+     ],
+     "type": "object"
+    },
+    "loans": {
+     "items": {
+      "properties": {
+       "agreement": {
+        "type": "string"
+       },
+       "agreement_sha256": {
+        "type": "string"
+       },
+       "amount": {
+        "type": "integer"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "disbursed_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "employed": {
+        "type": "boolean"
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "income_bracket": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "max_amount": {
+        "type": "integer"
+       },
+       "monthly_payment": {
+        "type": "integer"
+       },
+       "rate_percent": {
+        "type": "number"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "term_months": {
+        "type": "integer"
+       },
+       "total_payable": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "agreement",
+       "agreement_sha256",
+       "amount",
+       "created_at",
+       "decided_at",
+       "disbursed_at",
+       "employed",
+       "expires_at",
+       "id",
+       "income_bracket",
+       "max_amount",
+       "monthly_payment",
+       "rate_percent",
+       "reason",
+       "status",
+       "term_months",
+       "total_payable"
       ],
       "type": "object"
      },
@@ -2717,6 +3021,207 @@
     },
     "overdue": {
      "type": "boolean"
+    },
+    "payment": {
+     "properties": {
+      "amount": {
+       "type": "integer"
+      },
+      "contract": {
+       "type": "string"
+      },
+      "contract_sha256": {
+       "type": "string"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "decided_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "description": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "payee": {
+       "type": "string"
+      },
+      "payee_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "reason": {
+       "type": [
+        "null",
+        "string"
+       ]
+      },
+      "reference": {
+       "type": "string"
+      },
+      "signed_by": {
+       "type": [
+        "null",
+        "string"
+       ]
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "amount",
+      "contract",
+      "contract_sha256",
+      "created_at",
+      "decided_at",
+      "description",
+      "expires_at",
+      "id",
+      "payee",
+      "payee_name",
+      "reason",
+      "reference",
+      "signed_by",
+      "status"
+     ],
+     "type": "object"
+    },
+    "payment_id": {
+     "type": "string"
+    },
+    "payment_requests": {
+     "items": {
+      "properties": {
+       "amount": {
+        "type": "integer"
+       },
+       "contract": {
+        "type": "string"
+       },
+       "contract_sha256": {
+        "type": "string"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "description": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "expires_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "payee": {
+        "type": "string"
+       },
+       "payee_name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "reason": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "reference": {
+        "type": "string"
+       },
+       "signed_by": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "status": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "amount",
+       "contract",
+       "contract_sha256",
+       "created_at",
+       "decided_at",
+       "description",
+       "expires_at",
+       "id",
+       "payee",
+       "payee_name",
+       "reason",
+       "reference",
+       "signed_by",
+       "status"
+      ],
+      "type": "object"
+     },
+     "type": "array"
     },
     "phone": {
      "type": "string"
@@ -2899,12 +3404,25 @@
     "quote": {
      "type": "string"
     },
+    "receipt": {
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "reference": {
+     "type": "string"
+    },
     "registered_at": {
      "format": "date-time",
      "type": [
       "null",
       "string"
      ]
+    },
+    "registration_expiry": {
+     "format": "date",
+     "type": "string"
     },
     "renewal_id": {
      "type": "string"
@@ -3255,6 +3773,83 @@
       "en"
      ],
      "type": "object"
+    },
+    "transactions": {
+     "items": {
+      "properties": {
+       "amount": {
+        "type": "integer"
+       },
+       "at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "balance_after": {
+        "type": "integer"
+       },
+       "counterparty": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": [
+         "null",
+         "object"
+        ]
+       },
+       "description": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "direction": {
+        "type": "string"
+       },
+       "id": {
+        "type": "integer"
+       },
+       "kind": {
+        "type": "string"
+       },
+       "reference": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "amount",
+       "at",
+       "balance_after",
+       "counterparty",
+       "description",
+       "direction",
+       "id",
+       "kind",
+       "reference"
+      ],
+      "type": "object"
+     },
+     "type": "array"
     },
     "vaccinations": {
      "items": {
@@ -3678,6 +4273,12 @@
       "type": "integer"
      },
      "type": "array"
+    },
+    "amount": {
+     "type": "integer"
+    },
+    "approve_in": {
+     "type": "string"
     },
     "base_income": {
      "type": "integer"
@@ -4113,6 +4714,21 @@
      ],
      "type": "object"
     },
+    "dealer": {
+     "properties": {
+      "ar": {
+       "type": "string"
+      },
+      "en": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ar",
+      "en"
+     ],
+     "type": "object"
+    },
     "decided_at": {
      "type": "null"
     },
@@ -4377,6 +4993,108 @@
      },
      "type": "array"
     },
+    "loan": {
+     "properties": {
+      "agreement": {
+       "type": "string"
+      },
+      "agreement_sha256": {
+       "type": "string"
+      },
+      "amount": {
+       "type": "integer"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "decided_at": {
+       "format": "date-time",
+       "type": [
+        "null",
+        "string"
+       ]
+      },
+      "disbursed_at": {
+       "type": "null"
+      },
+      "employed": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "income_bracket": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": [
+        "null",
+        "object"
+       ]
+      },
+      "max_amount": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "monthly_payment": {
+       "type": "integer"
+      },
+      "rate_percent": {
+       "type": "number"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      },
+      "term_months": {
+       "type": "integer"
+      },
+      "total_payable": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "agreement",
+      "agreement_sha256",
+      "amount",
+      "created_at",
+      "decided_at",
+      "disbursed_at",
+      "employed",
+      "expires_at",
+      "id",
+      "income_bracket",
+      "max_amount",
+      "monthly_payment",
+      "rate_percent",
+      "reason",
+      "status",
+      "term_months",
+      "total_payable"
+     ],
+     "type": "object"
+    },
     "marital_status": {
      "type": "string"
     },
@@ -4388,6 +5106,9 @@
     },
     "organ_donor": {
      "type": "boolean"
+    },
+    "payment_id": {
+     "type": "string"
     },
     "phone": {
      "type": "string"
@@ -4494,6 +5215,10 @@
       "type": "object"
      },
      "type": "array"
+    },
+    "registration_expiry": {
+     "format": "date",
+     "type": "string"
     },
     "request_id": {
      "type": "string"
@@ -4966,6 +5691,12 @@
    "properties": {
     "details": {
      "properties": {
+      "amount": {
+       "type": "integer"
+      },
+      "balance": {
+       "type": "integer"
+      },
       "days_left": {
        "type": "integer"
       },
@@ -4981,7 +5712,13 @@
        },
        "type": "array"
       },
+      "payment_id": {
+       "type": "string"
+      },
       "sale_id": {
+       "type": "string"
+      },
+      "status": {
        "type": "string"
       }
      },
@@ -5107,7 +5844,6 @@
     }
    },
    "required": [
-    "details",
     "error",
     "message"
    ],

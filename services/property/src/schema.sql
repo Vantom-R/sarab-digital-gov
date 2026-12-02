@@ -100,3 +100,22 @@ CREATE INDEX IF NOT EXISTS vehicle_sales_seller_idx ON vehicle_sales (seller_id,
 CREATE INDEX IF NOT EXISTS vehicle_sales_buyer_idx ON vehicle_sales (buyer_id, created_at DESC);
 -- A completed sale is also a transfer: transfers.sale_id links the two.
 ALTER TABLE transfers ADD COLUMN IF NOT EXISTS sale_id text REFERENCES vehicle_sales(id);
+
+-- ---------------- A new car bought from a dealership (first registration) ----------------
+-- The Authority registers a brand-new vehicle to its FIRST owner only against the bank's signed receipt:
+-- the right payer, the right payee (the dealership that asks), and the right amount. `payment_id` is
+-- unique, so one payment can never register two cars and a replayed receipt changes nothing.
+ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS first_owner_id text;
+ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS trim text;
+CREATE TABLE IF NOT EXISTS first_registrations (
+  id               text PRIMARY KEY,
+  plate            text NOT NULL REFERENCES vehicles(plate),
+  owner_id         text NOT NULL,
+  dealer           text NOT NULL,
+  price            bigint NOT NULL CHECK (price > 0),
+  payment_id       text NOT NULL UNIQUE,
+  order_reference  text,
+  jisr_request_id  text NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS first_registrations_owner_idx ON first_registrations (owner_id, created_at DESC);

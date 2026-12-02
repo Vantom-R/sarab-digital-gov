@@ -15,10 +15,11 @@
 # stores messages as "mocked" while a ticket is valid) goes live again; the mocked messages are deleted.
 #
 # Removed: the person (registry), their birth / registration record, health record and vaccinations,
-# employment row, job history and child benefit (labor), anything in education / property / consent / bank
-# (including each ministry's record_changes log, marriages, vehicle transfers and sales), the
-# Mithaq account with its passkeys, keys, sessions, inbox and activation codes,
-# the parents' life event and the inbox messages it produced.
+# employment row, job history and child benefit (labor), anything in education, property, consent and the
+# bank - each ministry's record_changes log, marriages, vehicle transfers, vehicle sales and first
+# registrations, the bank account with its balance, transactions, payment requests and loans, and whatever
+# a car dealership kept about a purchase in its own database - the Mithaq account with its passkeys, keys,
+# sessions, inbox and activation codes, and the parents' life event with the inbox messages it produced.
 # Kept on purpose: Jisr's audit log. It is hash-chained, so deleting entries would break the chain;
 # the entries keep the (now retired) national IDs, and retired IDs are never given to anyone else.
 set -euo pipefail
@@ -107,12 +108,32 @@ DELETE FROM transfers WHERE plate IN (SELECT plate FROM vehicles WHERE owner_id 
 -- Vehicle sales: after the transfers that point at them (transfers.sale_id), before their vehicles.
 DELETE FROM vehicle_sales WHERE seller_id = ANY(:'ids'::text[]) OR buyer_id = ANY(:'ids'::text[]) OR plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[]));
 DELETE FROM renewals WHERE owner_id = ANY(:'ids'::text[]) OR plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[]));
+-- New cars bought from a dealership point at their vehicle too.
+DELETE FROM first_registrations WHERE owner_id = ANY(:'ids'::text[]) OR plate IN (SELECT plate FROM vehicles WHERE owner_id = ANY(:'ids'::text[]));
 DELETE FROM vehicles WHERE owner_id = ANY(:'ids'::text[]);
 DELETE FROM properties WHERE owner_id = ANY(:'ids'::text[]);
 COMMIT;
 SQL
 q consent "${A[@]}" <<<"DELETE FROM consents WHERE subject = ANY(:'ids'::text[]); DELETE FROM consent_requests WHERE subject = ANY(:'ids'::text[]);"
-q bank "${A[@]}" <<<"DELETE FROM customers WHERE national_id = ANY(:'ids'::text[]);"
+q bank "${A[@]}" <<'SQL'
+BEGIN;
+DELETE FROM customers WHERE national_id = ANY(:'ids'::text[]);
+-- Money: loans and payment requests first, then the history, then the account itself.
+DELETE FROM loans WHERE national_id = ANY(:'ids'::text[]);
+DELETE FROM payment_requests WHERE payer_id = ANY(:'ids'::text[]);
+DELETE FROM transactions WHERE account_number IN (SELECT account_number FROM accounts WHERE national_id = ANY(:'ids'::text[]));
+DELETE FROM accounts WHERE national_id = ANY(:'ids'::text[]) AND holder_kind = 'citizen';
+COMMIT;
+SQL
+# Each car dealership has its own database: remove what the tests bought there.
+for slug in sahara rayyan nakheel faris mayadeen qasr harir; do
+  $DC exec -T "dealer-$slug-db" psql -U "dealer_$slug" -d "dealer_$slug" -v ON_ERROR_STOP=1 -qAt "${A[@]}" \
+    <<<"UPDATE stock s SET sold = GREATEST(0, s.sold - (SELECT count(*) FROM purchases p WHERE p.sku = s.sku AND p.status = 'registered' AND p.buyer_id = ANY(:'ids'::text[]))) WHERE s.sku IN (SELECT sku FROM purchases WHERE buyer_id = ANY(:'ids'::text[]) AND status = 'registered');
+         DELETE FROM purchases WHERE buyer_id = ANY(:'ids'::text[]);
+         -- Attempts that never got a buyer (a refused data request, a buyer under 18): no personal data
+         -- in them at all, but they would pile up, so old ones go too.
+         DELETE FROM purchases WHERE buyer_id IS NULL AND created_at < now() - interval '1 hour';" >/dev/null
+done
 n=$(q registry "${A[@]}" <<'SQL'
 BEGIN;
 -- Retire the IDs first: they are never allocated again (old audit entries must not point at someone new).

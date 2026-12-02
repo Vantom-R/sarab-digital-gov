@@ -136,7 +136,7 @@ async function acting(ctx: JisrContext, person: string, scope: string): Promise<
  * Is the buyer an adult? Mithaq answers with a derived proof ("over 18: yes") signed for this Authority
  * and this person. The Authority never sees, asks for or stores a birth date.
  */
-async function buyerIsAdult(buyer: string): Promise<void> {
+export async function buyerIsAdult(buyer: string): Promise<void> {
   let answer: { national_id: string; proof: string };
   try {
     answer = await jisrCall({ target: 'mithaq', method: 'GET', path: `/x/persons/${buyer}/adulthood`, purpose: 'adulthood-check', subject: buyer });

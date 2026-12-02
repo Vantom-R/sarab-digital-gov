@@ -1,0 +1,670 @@
+{
+ "GET /api/dealer-sahara/showroom": {
+  "200": {
+   "properties": {
+    "cars": {
+     "items": {
+      "properties": {
+       "body_type": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "color": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "make_code": {
+        "type": "string"
+       },
+       "model": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "model_code": {
+        "type": "string"
+       },
+       "price": {
+        "type": "integer"
+       },
+       "quantity": {
+        "type": "integer"
+       },
+       "sku": {
+        "type": "string"
+       },
+       "trim": {
+        "type": "string"
+       },
+       "trim_name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "year": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "body_type",
+       "color",
+       "make",
+       "make_code",
+       "model",
+       "model_code",
+       "price",
+       "quantity",
+       "sku",
+       "trim",
+       "trim_name",
+       "year"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "dealer": {
+     "properties": {
+      "about": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "city": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "id": {
+       "type": "string"
+      },
+      "makes": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "needs": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "slug": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "about",
+      "city",
+      "id",
+      "makes",
+      "name",
+      "needs",
+      "slug"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "cars",
+    "dealer"
+   ],
+   "type": "object"
+  }
+ },
+ "GET /healthz": {
+  "200": {
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/dealer-sahara/purchases": {
+  "200": {
+   "properties": {
+    "purchase_id": {
+     "type": "string"
+    },
+    "redirect": {
+     "type": "string"
+    },
+    "requested_claims": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "purchase_id",
+    "redirect",
+    "requested_claims",
+    "status"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/dealer-sahara/purchases/complete": {
+  "200": {
+   "properties": {
+    "not_received": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "payment": {
+     "properties": {
+      "amount": {
+       "type": "integer"
+      },
+      "expires_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "payment_id": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "amount",
+      "expires_at",
+      "payment_id"
+     ],
+     "type": "object"
+    },
+    "purchase": {
+     "properties": {
+      "buyer_address": {
+       "properties": {},
+       "type": "object"
+      },
+      "buyer_id": {
+       "type": "string"
+      },
+      "buyer_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "car": {
+       "properties": {
+        "body_type": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "color": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "make": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "make_code": {
+         "type": "string"
+        },
+        "model": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "model_code": {
+         "type": "string"
+        },
+        "price": {
+         "type": "integer"
+        },
+        "quantity": {
+         "type": "integer"
+        },
+        "sku": {
+         "type": "string"
+        },
+        "trim": {
+         "type": "string"
+        },
+        "trim_name": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "year": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "body_type",
+        "color",
+        "make",
+        "make_code",
+        "model",
+        "model_code",
+        "price",
+        "quantity",
+        "sku",
+        "trim",
+        "trim_name",
+        "year"
+       ],
+       "type": "object"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "payment_id": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "null"
+      },
+      "price": {
+       "type": "integer"
+      },
+      "reason": {
+       "type": "null"
+      },
+      "registration_expiry": {
+       "type": "null"
+      },
+      "status": {
+       "type": "string"
+      },
+      "updated_at": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     "required": [
+      "buyer_address",
+      "buyer_id",
+      "buyer_name",
+      "car",
+      "created_at",
+      "id",
+      "payment_id",
+      "plate",
+      "price",
+      "reason",
+      "registration_expiry",
+      "status",
+      "updated_at"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "not_received",
+    "payment",
+    "purchase"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/dealer-sahara/purchases/mine/check": {
+  "200": {
+   "properties": {
+    "purchase": {
+     "properties": {
+      "buyer_address": {
+       "properties": {},
+       "required": [],
+       "type": "object"
+      },
+      "buyer_id": {
+       "type": "string"
+      },
+      "buyer_name": {
+       "properties": {
+        "ar": {
+         "type": "string"
+        },
+        "en": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "ar",
+        "en"
+       ],
+       "type": "object"
+      },
+      "car": {
+       "properties": {
+        "body_type": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "color": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "make": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "make_code": {
+         "type": "string"
+        },
+        "model": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "model_code": {
+         "type": "string"
+        },
+        "price": {
+         "type": "integer"
+        },
+        "quantity": {
+         "type": "integer"
+        },
+        "sku": {
+         "type": "string"
+        },
+        "trim": {
+         "type": "string"
+        },
+        "trim_name": {
+         "properties": {
+          "ar": {
+           "type": "string"
+          },
+          "en": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ar",
+          "en"
+         ],
+         "type": "object"
+        },
+        "year": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "body_type",
+        "color",
+        "make",
+        "make_code",
+        "model",
+        "model_code",
+        "price",
+        "quantity",
+        "sku",
+        "trim",
+        "trim_name",
+        "year"
+       ],
+       "type": "object"
+      },
+      "created_at": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "payment_id": {
+       "type": "string"
+      },
+      "plate": {
+       "type": "null"
+      },
+      "price": {
+       "type": "integer"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "registration_expiry": {
+       "type": "null"
+      },
+      "status": {
+       "type": "string"
+      },
+      "updated_at": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     "required": [
+      "buyer_address",
+      "buyer_id",
+      "buyer_name",
+      "car",
+      "created_at",
+      "id",
+      "payment_id",
+      "plate",
+      "price",
+      "reason",
+      "registration_expiry",
+      "status",
+      "updated_at"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "purchase"
+   ],
+   "type": "object"
+  }
+ }
+}

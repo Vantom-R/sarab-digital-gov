@@ -39,14 +39,16 @@ VoiceOver testing that still has to be done by a person.
   registration form (empty, with errors, registered), account activation (3 steps, Arabic; reached from the sign-in page and from the message link with the ID pre-filled),
   Manage citizen (search, results, overview, each ministry screen, errors, remove confirmation; Health in Arabic),
   vehicle sales (the page, its error summary, and the Authority's refusal when the buyer is under 18 — in
-  Arabic and English), session
+  Arabic and English),
+  car dealerships (the list of companies, one showroom, and both refusals of a company that asks for more
+  data than it may), my bank account (balance, payment requests, loan form and its error summary), session
   warning — in Arabic and English, at desktop width, at 320 px, and in forced-colours mode.
 * **Focus management**: skip link first and working; focus to `h1` after navigation; to the error summary;
   to the OTP field; into confirmations; to the result heading; to the "Stay signed in" button; back to the
   start after finishing at the counter. Manage citizen: to the results heading; to a section heading after a
   save (with the result announced); to the form heading on Edit and back to the button on Cancel; into the
   remove confirmation and back to the Remove button on Cancel; server-side field errors land on the right field.
-* **Tab-through audit** (home, dashboard, consent, life events, delegations, vehicle sales, counter, registration form, Manage citizen: Civil Registry and Health, forced colours): each
+* **Tab-through audit** (home, dashboard, consent, life events, delegations, vehicle sales, dealerships, a showroom, my bank account, counter, registration form, Manage citizen: Civil Registry and Health, forced colours): each
   stop visible, in view, with a ≥ 2 px outline or halo; no keyboard trap.
 * **Reflow at 320 px** on home, login, bank, dashboard, life events, delegations, vehicle sales, inbox.
 * **Live regions**: announcements present after section load, revoke, life-event steps, delegation revoke,
@@ -61,7 +63,7 @@ VoiceOver testing that still has to be done by a person.
   the Arabic title and must not appear in the English one.
 * No console errors; the strict CSP holds (the test suite itself had to avoid `eval`).
 
-`make a11y-snapshots` additionally saves the **accessibility tree** of 11 key screens to
+`make a11y-snapshots` additionally saves the **accessibility tree** of 18 key screens to
 `docs/accessibility/tree/` — the roles, names and states a screen reader receives (generate them locally;
 they are not committed because they capture a running instance's data).
 Manual testers can compare what they hear against these files.
@@ -111,11 +113,15 @@ Use the demo accounts in the README. Record a result (✓ / ✗ + note) for ever
 | 18h | Hospital: report a birth | As `admin` → **Hospital: report a birth** → Send empty, then fill in and send | Note "acting as hospital staff ADM-0001" read; no name field; "Baby's sex" radio group read with its legend; empty send: summary read, each field reads its own error; after sending, focus on "Birth reported", report number and each parent's account status read; "Report another birth" puts focus back in the mother field | | | | |
 | 18g | Manage citizen: checkboxes, Arabic | Switch to Arabic → Health → create the record | Allergies / conditions are groups with their legend read first; Arabic voice for Arabic labels, English for blood type letters; "Health record created" read | | | | |
 | 18i | Vehicle sales | As a citizen who owns a car → **Vehicle sales** → send the form empty, then with a 16-year-old's ID, then to an adult; as the buyer, accept | Empty: error summary read at once, links jump to the buyer and price fields. Refusal: "The buyer must be an adult" read as an alert. Offer sent: the buyer's name is read back for confirmation. As the buyer: the offer table reads vehicle, seller's name and price; "Show the contract" is a real toggle (`aria-expanded`) and the contract reads as plain text; accepting asks first, then announces that the vehicle is now yours | | | | |
+| 18j | Buying a car: the showroom | **Car dealerships** → open a company → read the table, then press one of the two "Try it" buttons | The companies are a list of cards whose headings are links; the table's row header is the car ("Changan Alsvin 2026") with its body type; each Buy button reads the car *and* the price; the refusal is announced and its heading takes focus, and the list of what the company may ask for reads as ticked items, what it may not as crossed ones | | | | |
+| 18k | Buying a car: paying | After pressing Buy and approving the consent: **My bank account** → Approve and pay | The payment request table reads payee, what for, the amount and the deadline; "Show the authorisation" is a real toggle (`aria-expanded`) and the text reads as plain text in both languages; approving asks first ("… will be taken from your account and paid to …"), then announces the new balance assertively; the dealership page updates by itself and announces the plate when the car is registered | | | | |
+| 18l | Personal loan | **My bank account** → apply with an impossible amount, then a possible one → Accept and sign | Impossible: error summary read at once, the link jumps to the amount field. Approved: the amount, the term, the monthly payment and the income **bracket** are read — never a salary; "Show the agreement" toggles; accepting asks first and then announces that the money is in the account | | | | |
 | 19 | Zoom / high contrast | 400 % zoom; Windows Contrast theme | No content lost or overlapping; focus ring visible everywhere | | | | |
 
 ### Things to listen for specifically (known risk areas)
 * **Mixed direction**: national IDs, plates such as "ر س ن 4821", vehicle names ("Toyota Camry" inside an
-  Arabic sentence), SHA-256 hashes and English API names
+  Arabic sentence), account numbers ("SRB42 WAHA 1234 …"), amounts with their currency in words
+  ("48,000 دينار سرابي"), SHA-256 hashes and English API names
   inside Arabic sentences — do they read in the right order?
 * **Digits**: the portal uses Latin digits in Arabic (`ar-u-nu-latn`); confirm the Arabic voice reads them naturally.
 * **Verbosity** during life events (four quick polite announcements) — too chatty, or helpful?

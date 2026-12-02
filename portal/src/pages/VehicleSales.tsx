@@ -118,9 +118,11 @@ export function VehicleSales() {
     </span>
   );
   const vehicleOf = (s: Sale) => (s.vehicle ? label(s.vehicle) : s.plate);
-  /** The toggle button (in the row) and the contract itself (in a row of its own, below). */
+  /** The toggle button (in the row) and the contract itself (in a row of its own, below). Each row's
+   *  button says WHICH contract it opens, so the names stay unique in a list of sales. */
   const contractToggle = (s: Sale) => (
     <button type="button" className="btn btn-ghost btn-small" aria-expanded={shown === s.id} aria-controls={`contract-${s.id}`}
+      aria-label={t(shown === s.id ? 'vsHideContractFor' : 'vsShowContractFor', { vehicle: vehicleOf(s) })}
       onClick={() => setShown(shown === s.id ? null : s.id)}>
       {shown === s.id ? t('vsHideContract') : t('vsShowContract')}
     </button>

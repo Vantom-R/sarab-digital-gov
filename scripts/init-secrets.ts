@@ -11,6 +11,7 @@ import { generateKeyPairSync, randomBytes, createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { MEMBERS } from '../packages/shared/src/catalog.ts';
 import { BUS_MEMBERS, natsPermissions } from '../packages/shared/src/event-policy.ts';
+import { DEALERS } from '../packages/shared/src/dealers.ts';
 
 const root = new URL('..', import.meta.url).pathname;
 const keysDir = `${root}secrets/keys`;
@@ -55,6 +56,8 @@ ensure('PUBLIC_ORIGIN', () => `http://localhost:${env.get('GATEWAY_PORT')}`);
 ensure('RP_ID', () => 'localhost');
 ensure('MASTER_KEY', () => randomBytes(32).toString('base64'));
 for (const db of ['IDENTITY', 'REGISTRY', 'JISR', 'CONSENT', 'BANK', 'EDUCATION', 'HEALTH', 'LABOR', 'PROPERTY']) ensure(`${db}_DB_PASSWORD`, pw);
+// One database per car dealership (packages/shared/src/dealers.ts), each with its own password.
+for (const d of DEALERS) ensure(`${d.id.toUpperCase().replace(/-/g, '_')}_DB_PASSWORD`, pw);
 // DEMO_MODE=true (local use, the default here): the sign-in page lists the demo citizens and their shared
 // password. A public deployment sets DEMO_MODE=false: the demo citizens still exist (tests use them), but
 // their shared password is then known only to whoever holds .env.

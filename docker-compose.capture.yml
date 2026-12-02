@@ -19,3 +19,17 @@ services:
     environment: { OPENAPI_CAPTURE: "1" }
   bank-alwaha:
     environment: { OPENAPI_CAPTURE: "1" }
+  dealer-sahara:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-rayyan:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-nakheel:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-faris:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-mayadeen:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-qasr:
+    environment: { OPENAPI_CAPTURE: "1" }
+  dealer-harir:
+    environment: { OPENAPI_CAPTURE: "1" }

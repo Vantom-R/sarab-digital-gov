@@ -164,7 +164,295 @@
    "type": "object"
   }
  },
+ "GET /api/consent/policies": {
+  "200": {
+   "properties": {
+    "companies": {
+     "items": {
+      "properties": {
+       "allowed_claims": {
+        "items": {
+         "properties": {
+          "derived": {
+           "type": "boolean"
+          },
+          "description": {
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ],
+           "type": "object"
+          },
+          "label": {
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ],
+           "type": "object"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "derived",
+          "description",
+          "label",
+          "name"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "member": {
+        "type": "string"
+       },
+       "name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "sector": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "allowed_claims",
+       "member",
+       "name",
+       "sector"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "policies": {
+     "items": {
+      "properties": {
+       "allowed_claims": {
+        "items": {
+         "properties": {
+          "derived": {
+           "type": "boolean"
+          },
+          "description": {
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ],
+           "type": "object"
+          },
+          "label": {
+           "properties": {
+            "ar": {
+             "type": "string"
+            },
+            "en": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "ar",
+            "en"
+           ],
+           "type": "object"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "derived",
+          "description",
+          "label",
+          "name"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "allowed_purposes": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "regulator": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "sector": {
+        "type": "string"
+       },
+       "title": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "allowed_claims",
+       "allowed_purposes",
+       "regulator",
+       "sector",
+       "title"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "companies",
+    "policies"
+   ],
+   "type": "object"
+  }
+ },
  "GET /api/consent/requests": {
+  "200": {
+   "properties": {
+    "requests": {
+     "items": {
+      "properties": {
+       "claims": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "client": {
+        "type": "string"
+       },
+       "client_name": {
+        "properties": {
+         "ar": {
+          "type": "string"
+         },
+         "en": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ar",
+         "en"
+        ],
+        "type": "object"
+       },
+       "created_at": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "decided_at": {
+        "format": "date-time",
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "purpose": {
+        "type": "string"
+       },
+       "reason": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "rejected_claims": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "sector": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "claims",
+       "client",
+       "client_name",
+       "created_at",
+       "decided_at",
+       "id",
+       "purpose",
+       "reason",
+       "rejected_claims",
+       "sector",
+       "status"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "requests"
+   ],
+   "type": "object"
+  },
   "401": {
    "properties": {
     "error": {
@@ -494,6 +782,34 @@
    "required": [
     "error",
     "message"
+   ],
+   "type": "object"
+  },
+  "409": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "error",
+    "message"
+   ],
+   "type": "object"
+  }
+ },
+ "POST /api/consent/consents/:id/presentations": {
+  "200": {
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok"
    ],
    "type": "object"
   }

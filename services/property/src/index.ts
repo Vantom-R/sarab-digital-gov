@@ -9,6 +9,7 @@ import { population } from '#shared/seed.ts';
 import { assetsFor } from '#shared/seed-ministries.ts';
 import { registerRecords } from './records.ts';
 import { registerSales, startSaleExpiry } from './sales.ts';
+import { registerFirstRegistration } from './first-registration.ts';
 import { daysLeft, iso, VEHICLE_COLUMNS, VEHICLE_SCHEMA, vehicleFields, vehicleStatus, vehicleView } from './vehicle.ts';
 
 const db = createDb();
@@ -146,6 +147,7 @@ app.post('/x/vehicles/:plate/renewals', {
 });
 registerRecords(app, db);
 registerSales(app, db);
+registerFirstRegistration(app, db);
 startOutboxPump(db);
 startSaleExpiry(db, app.log);
 

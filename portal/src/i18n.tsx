@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { manageDict } from './i18n-manage.ts';
 import { birthsDict } from './i18n-births.ts';
+import { moneyDict } from './i18n-money.ts';
 
 export type Lang = 'ar' | 'en';
 export type Bi = { ar: string; en: string };
@@ -658,6 +659,8 @@ const baseDict = {
   vsContract: { ar: 'نص العقد', en: 'The contract' },
   vsShowContract: { ar: 'عرض نص العقد', en: 'Show the contract' },
   vsHideContract: { ar: 'إخفاء نص العقد', en: 'Hide the contract' },
+  vsShowContractFor: { ar: 'عرض نص عقد بيع {vehicle}', en: 'Show the sale contract for {vehicle}' },
+  vsHideContractFor: { ar: 'إخفاء نص عقد بيع {vehicle}', en: 'Hide the sale contract for {vehicle}' },
   vsAccept: { ar: 'القبول والتوقيع', en: 'Accept and sign' },
   vsAcceptFor: { ar: 'قبول عرض {vehicle} وتوقيع العقد', en: 'Accept the offer for {vehicle} and sign the contract' },
   vsAcceptConfirm: { ar: 'بقبولك توقّع العقد بمفتاحك، وتنتقل ملكية {vehicle} إليك فورًا بسعر {price}. هل تتابع؟', en: 'Accepting signs the contract with your key and moves {vehicle} to you at once, for {price}. Continue?' },
@@ -691,7 +694,7 @@ const baseDict = {
   notFoundHelp: { ar: 'لم نجد هذه الصفحة. ربما كُتب العنوان خطأً، أو نُقلت الصفحة أو حُذفت.', en: 'We could not find this page. The address may be mistyped, or the page may have moved or been removed.' },
   notFoundHome: { ar: 'العودة إلى الصفحة الرئيسية', en: 'Go back to the home page' },
 } satisfies Record<string, Bi>;
-const dict = { ...baseDict, ...manageDict, ...birthsDict };
+const dict = { ...baseDict, ...manageDict, ...birthsDict, ...moneyDict };
 
 export type Key = keyof typeof dict;
 

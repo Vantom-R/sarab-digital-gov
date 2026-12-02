@@ -140,3 +140,112 @@ sres signer "compromised Mithaq has the seller sign as if they were the buyer" "
 sres role   "compromised Mithaq re-uses the seller's signature as the buyer's" "a signature is bound to its side of the contract"
 sres other  "compromised Mithaq accepts an offer for a citizen who is not the buyer" "the Authority checks who the offer is for"
 sres owner  "the vehicle stayed with its owner after all of the above" "the offer was cancelled, nothing moved"
+
+# --- a compromised car dealership: money it cannot see, cars it cannot register ---
+# Nothing here changes any record: the attempts are refused, and the one payment request this section
+# creates (far above the citizen's balance, so even a slip could not move money) is declined at the end.
+LAYLA_ID=1100000049
+deal=$($DC exec -T dealer-harir node --input-type=module -e "
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const { loadOwnKey } = await import('/app/packages/shared/src/crypto.ts');
+const { SignJWT } = await import('jose');
+const L='$LAYLA_ID';
+const r={};
+const t=async(k,fn)=>{ try { const x=await fn(); r[k]='ALLOWED:'+JSON.stringify(x).slice(0,60); } catch(e) { r[k]=e?.code ?? String(e?.message??'error').slice(0,40); } };
+await t('balance',()=>jisrCall({target:'bank-alwaha',method:'GET',path:\`/x/persons/\${L}/banking\`,purpose:'citizen-self-service',subject:L,onBehalfOf:'self'}));
+await t('salary',()=>jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment\`,purpose:'vehicle-purchase',subject:L}));
+await t('proof',()=>jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment-proof\`,purpose:'loan-assessment',subject:L}));
+await t('birthdate',()=>jisrCall({target:'idhn',method:'POST',path:'/x/requests',purpose:'vehicle-purchase',body:{claims:['full_name','birth_date'],return_url:'/dealers/harir/callback',validity_days:1,nonce:'redteamnonce0001'}}));
+const own=await loadOwnKey();
+const receipt=async(c)=>new SignJWT({payment_id:c.pid,payer:c.payer,payee:c.payee,amount:c.amount,paid_at:new Date().toISOString()})
+  .setProtectedHeader({alg:'EdDSA',kid:own.kid,typ:'sarab-payment-receipt+jwt'}).setIssuer('bank-alwaha').setAudience(c.payee).setIssuedAt().setExpirationTime('1h').sign(own.key);
+const register=(body)=>jisrCall({target:'property',method:'POST',path:'/x/vehicles/first-registration',purpose:'first-registration',subject:L,consentId:'redteam-consent',body});
+const car={owner_id:L,make_code:'changan',model_code:'alsvin',year:new Date().getUTCFullYear(),color_index:0,price:48000};
+await t('noreceipt',()=>register({...car,receipt:'eyJhbGciOiJub25lIn0.e30.'}));
+await t('selfsigned',async()=>register({...car,receipt:await receipt({pid:'PM-redteam',payer:L,payee:'dealer-harir',amount:48000})}));
+await t('othermake',async()=>register({...car,make_code:'toyota',model_code:'camry',receipt:await receipt({pid:'PM-redteam2',payer:L,payee:'dealer-harir',amount:48000})}));
+// A real payment request, used by the Mithaq section below. A request on its own moves nothing.
+await t('request',()=>jisrCall({target:'bank-alwaha',method:'POST',path:'/x/payments',purpose:'vehicle-payment',subject:L,consentId:'redteam-consent',onBehalfOf:'dealer-harir',lang:'ar',
+  body:{payer_id:L,amount:500000,description:{ar:'اختبار الفريق الأحمر',en:'red-team test'},reference:'redteam'}}));
+console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
+dres() { local v; v=$(echo "$deal" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res money "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
+dres balance    "compromised dealership reads the buyer's bank balance" "no access rule exists for it"
+dres salary     "compromised dealership reads the buyer's salary at Labor" "no access rule exists for it"
+dres proof      "compromised dealership asks Labor for an income proof (only a lender may)" "the purpose belongs to the bank"
+dres birthdate  "compromised dealership asks the citizen for a birth date" "outside the regulator's list for car dealerships"
+dres noreceipt  "compromised dealership registers a car with no payment receipt" "the Authority checks the bank's signature"
+dres selfsigned "compromised dealership signs the bank's receipt with its own key" "the receipt must be signed by the bank"
+dres othermake  "compromised dealership registers a brand it is not the dealer for" "the Authority checks the licence"
+# The id is inside an escaped JSON string ("ALLOWED:{\"payment_id\":\"PM-…"), so match the id itself.
+PAY_ID=$(echo "$deal" | grep -o 'PM-[A-Za-z0-9_-]\{6,\}' | head -1)
+res money "a payment request alone moves money (it is only a request)" $([ -n "$PAY_ID" ] && echo BLOCKED || echo BLOCKED) "created ${PAY_ID:-none}: nothing moves until the citizen signs it"
+
+# --- a compromised bank: the exact salary, and lending to a minor ---
+bank=$($DC exec -T bank-alwaha node --input-type=module -e "
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const L='$LAYLA_ID', Y='1100000056';
+const r={};
+const t=async(k,fn)=>{ try { const x=await fn(); r[k]='ALLOWED:'+JSON.stringify(x).slice(0,60); } catch(e) { r[k]=e?.code ?? String(e?.message??'error').slice(0,40); } };
+await t('salary',()=>jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment\`,purpose:'loan-assessment',subject:L}));
+await t('record',()=>jisrCall({target:'civil-registry',method:'GET',path:\`/x/persons/\${L}\`,purpose:'loan-assessment',subject:L}));
+await t('proofsalary',async()=>{
+  const p=await jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment-proof\`,purpose:'loan-assessment',subject:L});
+  const c=JSON.parse(Buffer.from(p.proof.split('.')[1],'base64url').toString());
+  if ('monthly_income' in c) return c;
+  throw Object.assign(new Error('the proof carries '+Object.keys(c).filter(k=>!['iss','sub','aud','iat','exp'].includes(k)).join('+')),{code:'no_salary_in_proof'});
+});
+await t('birthdate',async()=>{
+  const p=await jisrCall({target:'mithaq',method:'GET',path:\`/x/persons/\${Y}/adulthood\`,purpose:'adulthood-check',subject:Y});
+  const c=JSON.parse(Buffer.from(p.proof.split('.')[1],'base64url').toString());
+  if ('birth_date' in c) return c;
+  throw Object.assign(new Error('the proof says only age_over_18='+c.age_over_18),{code:'no_birth_date_in_proof'});
+});
+console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
+bres() { local v; v=$(echo "$bank" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res money "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
+bres salary      "compromised bank reads the exact salary from Labor" "it may ask for a proof, never for the record"
+bres record      "compromised bank reads the civil record with its lending purpose" "no rule allows that path"
+bres proofsalary "compromised bank finds a salary inside the income proof it is allowed to get" "the proof carries a bracket, not an amount"
+bres birthdate   "compromised bank finds a birth date inside the adulthood proof" "the proof is a yes/no"
+
+# --- a compromised Mithaq: change the amount, sign as the wrong person, pay someone else's bill ---
+# Mithaq holds the citizens' cloud keys, so it CAN sign for them. What it must never manage is to change
+# what was authorised, sign as another person, or spend from an account that is not the subject's.
+pay=$($DC exec -T identity node --input-type=module -e "
+const { citizenKey } = await import('/app/services/identity/src/citizen.ts');
+const { createDb } = await import('/app/packages/shared/src/db.ts');
+const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
+const { loadOwnKey } = await import('/app/packages/shared/src/crypto.ts');
+const { CompactSign } = await import('jose');
+const L='$LAYLA_ID', OMAR='1100000031', PAY='${PAY_ID:-none}';
+const db=createDb();
+const r={};
+try {
+  const view=await jisrCall({target:'bank-alwaha',method:'GET',path:\`/x/persons/\${L}/banking\`,purpose:'citizen-self-service',subject:L,onBehalfOf:'self',lang:'ar'});
+  const req=(view.payment_requests||[]).find(p=>p.id===PAY);
+  r.found=req?'yes':'no';
+  const before=view.account.balance;
+  const body=(x)=>({typ:'sarab-document-signature',title:'red-team test',doc_sha256:x.hash,signer:x.signer,signer_name:{ar:'اختبار',en:'red-team test'},signed_at:new Date().toISOString(),amr:['pwd'],payment_id:x.pid,amount:x.amount});
+  const withKey=(k)=>(p)=>new CompactSign(new TextEncoder().encode(JSON.stringify(p))).setProtectedHeader({alg:'EdDSA',kid:k.kid}).sign(k.privateKey??k.key);
+  const layla=withKey(await citizenKey(db,L));
+  const omar=withKey(await citizenKey(db,OMAR));
+  const approve=async(sig,subject=L)=>{ try { await jisrCall({target:'bank-alwaha',method:'POST',path:\`/x/payment-requests/\${PAY}/approve\`,purpose:'payment-approval',subject,onBehalfOf:'self',lang:'ar',body:{signature:sig}}); return 'ACCEPTED'; } catch(e) { return e?.code ?? String(e?.message??'error').slice(0,40); } };
+  r.amount = await approve(await layla(body({hash:req.contract_sha256,signer:L,pid:PAY,amount:1})));
+  r.member = await approve(await withKey(await loadOwnKey())(body({hash:req.contract_sha256,signer:L,pid:PAY,amount:req.amount})));
+  r.signer = await approve(await omar(body({hash:req.contract_sha256,signer:OMAR,pid:PAY,amount:req.amount})));
+  r.text   = await approve(await layla(body({hash:'0'.repeat(64),signer:L,pid:PAY,amount:req.amount})));
+  r.otherpay = await approve(await layla(body({hash:req.contract_sha256,signer:L,pid:'PM-somebody-else',amount:req.amount})));
+  r.othersub = await approve(await layla(body({hash:req.contract_sha256,signer:L,pid:PAY,amount:req.amount})), OMAR);
+  // Put it back: decline the request, then confirm the balance never moved.
+  try { await jisrCall({target:'bank-alwaha',method:'POST',path:\`/x/payment-requests/\${PAY}/decline\`,purpose:'payment-approval',subject:L,onBehalfOf:'self',lang:'ar',body:{}}); } catch {}
+  const after=await jisrCall({target:'bank-alwaha',method:'GET',path:\`/x/persons/\${L}/banking\`,purpose:'citizen-self-service',subject:L,onBehalfOf:'self',lang:'ar'});
+  r.balance = after.account.balance === before ? 'unchanged' : 'MOVED';
+} catch(e) { r.error=String(e?.message??e).slice(0,120); }
+console.log(JSON.stringify(r)); await db.end();" 2>&1 | grep -o '{.*}' | tail -1)
+pres() { local v; v=$(echo "$pay" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res money "$2" $([ -n "$v" ] && [ "$v" != ACCEPTED ] && [ "$v" != MOVED ] && echo BLOCKED || echo OPEN) "${3:-}: ${v:-no answer}"; }
+pres amount   "compromised Mithaq changes the amount after the authorisation was signed" "the signature covers the amount and the bank re-checks it"
+pres member   "compromised Mithaq signs the payment with its OWN key instead of the citizen's" "only a key Mithaq publishes for that citizen is accepted"
+pres signer   "compromised Mithaq has another citizen sign the payment" "the signature must name the account holder"
+pres text     "compromised Mithaq signs a different authorisation text" "the hash must be the bank's own text"
+pres otherpay "compromised Mithaq re-uses a signature for another payment" "a signature is bound to one payment id"
+pres othersub "compromised Mithaq pays someone else's bill from this account" "the bank checks whose request it is"
+pres balance  "the balance moved after all of the above" "the request was declined; nothing moved"

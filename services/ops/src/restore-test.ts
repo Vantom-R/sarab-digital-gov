@@ -93,6 +93,9 @@ async function main() {
       await asPostgres('createdb', ['-h', work, '-U', 'postgres', db.name]);
       await asPostgres('pg_restore', ['-h', work, '-U', 'postgres', '-d', db.name, '--no-owner', '--no-acl', '--exit-on-error', join(content, 'db', `${db.name}.dump`)]);
       const c = new pg.Client({ host: work, user: 'postgres', database: db.name });
+      // Without this, a later failure (which stops the throwaway server in `finally`) reaches this client
+      // as an unhandled 'error' event and kills the process before the real reason is printed.
+      c.on('error', () => {});
       await c.connect();
       const got = Object.fromEntries((await c.query(COUNT_SQL)).rows.map((r) => [r.t, Number(r.n)]));
       for (const [t, n] of Object.entries(want)) {

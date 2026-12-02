@@ -32,6 +32,7 @@ import { registerRecords } from './records.ts';
 import { registerBirths } from './births.ts';
 import { registerFeed, startFeedPump } from './feed.ts';
 import { registerVehicleSales } from './vehicle-sales.ts';
+import { registerBanking } from './banking.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
@@ -576,6 +577,7 @@ registerRecords(app, db);
 registerBirths(app, db);
 registerFeed(app, db);
 registerVehicleSales(app, db);
+registerBanking(app, db);
 startOutboxPump(db);
 startFeedPump(db, app.log);
 startCounterExpiry(db, app.log);
