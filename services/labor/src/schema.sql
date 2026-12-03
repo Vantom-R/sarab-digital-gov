@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS employment (
   employer_sector  text,
   job_title        jsonb,
   since            date,
-  monthly_income   integer NOT NULL DEFAULT 0,   -- Crowns
+  monthly_income   integer NOT NULL DEFAULT 0,   -- Sarabi dinars
   income_source    jsonb NOT NULL
 );
 
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS benefits (
   national_id     text NOT NULL,                 -- who is paid (a parent)
   kind            text NOT NULL,                 -- 'child_benefit'
   child_id        text,
-  monthly_amount  integer NOT NULL,              -- Crowns
+  monthly_amount  integer NOT NULL,              -- Sarabi dinars
   starts_on       date NOT NULL,
   status          text NOT NULL DEFAULT 'active',
   reason          jsonb NOT NULL,
@@ -71,10 +71,10 @@ CREATE TABLE IF NOT EXISTS record_changes (
 );
 CREATE INDEX IF NOT EXISTS record_changes_person_idx ON record_changes (national_id, id DESC);
 
--- The country became the Kingdom of Brennmark, and the fictional employer that carried the old name was
--- renamed with it (packages/shared/src/seed-ministries.ts). The records already on file are the same
--- company, so they follow the name. Idempotent: after the first start it matches nothing.
-UPDATE employment SET employer_name = jsonb_build_object('ar', 'شركة برينمارك للاتصالات', 'en', 'Brennmark Telecom Company')
- WHERE employer_name->>'en' = 'Sarab Telecom Company';
-UPDATE jobs SET employer = jsonb_build_object('ar', 'شركة برينمارك للاتصالات', 'en', 'Brennmark Telecom Company')
- WHERE employer->>'en' = 'Sarab Telecom Company';
+-- A short-lived rename of the country renamed this fictional employer with it; the name is back to what
+-- it was (packages/shared/src/seed-ministries.ts) and the records already on file follow it, because they
+-- are the same company. Idempotent: after the first start it matches nothing.
+UPDATE employment SET employer_name = jsonb_build_object('ar', 'شركة سراب للاتصالات', 'en', 'Sarab Telecom Company')
+ WHERE employer_name->>'en' = 'Brennmark Telecom Company';
+UPDATE jobs SET employer = jsonb_build_object('ar', 'شركة سراب للاتصالات', 'en', 'Sarab Telecom Company')
+ WHERE employer->>'en' = 'Brennmark Telecom Company';

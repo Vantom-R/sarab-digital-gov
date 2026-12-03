@@ -1,5 +1,5 @@
 // Notifier — the only container with internet access and the only one holding the Telegram bot token.
-// It plays the role of an SMS gateway for every one-time code in Brennmark, carries the government news feed,
+// It plays the role of an SMS gateway for every one-time code in Sarab, carries the government news feed,
 // and the operator's channel (alerts, audit anchors, encrypted backups). Only Mithaq and the ops container
 // reach it, over a private Docker network nothing else is on. Callers can never pick a recipient.
 //

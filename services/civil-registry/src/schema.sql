@@ -41,8 +41,8 @@ CREATE TABLE IF NOT EXISTS registrations (
   registered_at    timestamptz NOT NULL DEFAULT now()
 );
 
--- A naturalisation is done by royal decree, and a decree naturalises ONE person: its number (kept in
--- `reference`) can appear once. Records entered before the kingdom had decrees keep their empty
+-- A naturalisation is done by presidential decree, and a decree naturalises ONE person: its number (kept
+-- in `reference`) can appear once. Records entered before there were decrees keep their empty
 -- reference, which is why the index is partial and NULLs do not collide.
 CREATE UNIQUE INDEX IF NOT EXISTS registrations_one_per_decree ON registrations (reference) WHERE reason = 'naturalization' AND reference IS NOT NULL;
 

@@ -1,27 +1,4 @@
-# Architecture — Kingdom of Brennmark
-
-## The name, and the code name
-
-The country people see is the **Kingdom of Brennmark** (مملكة برينمارك): its people are **Brennish**
-(برينماركي), its nationality code is the fictional **BMK** and its currency is the **Crown** (تاج,
-plural تيجان) — one helper, `amountText()` in `packages/shared/src/catalog.ts`, writes every amount with
-its name in words, so a screen reader always says what a number is.
-
-Inside the code the project keeps its original code name **sarab**. These are deliberately *not* renamed,
-because they are identifiers that existing data, signatures and sessions depend on:
-
-* the Docker project, container, network and volume names (`sarab-identity-1`, `sarab/backend`…);
-* database names and users (`registry`, `jisr`, `dealer_sahara`…) and the bank's account-number prefix
-  (`SRB42 WAHA …`), which is part of records that already exist;
-* the session cookie `sarab_session`, the `x-sarab-*` request headers, and the session audience `sarab`;
-* JWT `typ` values (`jisr-req+jwt`, `sarab-document-signature`, `sarab-proof+jwt`,
-  `sarab-payment-receipt+jwt`, `sarab-royal-decree+jwt`), credential `vct` URNs (`urn:sarab:credential:…`);
-* the event-bus stream `SARAB_EVENTS` and the subject root `sarab.events.*`;
-* the OpenAPI file name `sarab-v1.json`, the repository name, and whatever domain a deployment uses.
-
-Documents that were signed before the rename keep the text they were signed with — the signature covers
-it — and records seeded with the old country name in their own name (a fictional telecom company, the
-national university) were renamed with an idempotent `UPDATE` in the owning ministry's `schema.sql`.
+# Architecture — Republic of Sarab
 
 ## Principles
 
@@ -36,9 +13,9 @@ national university) were renamed with an idempotent `UPDATE` in the owning mini
 4. **Regulators set the outer limit, citizens decide within it.** A request outside the sector allow-list
    never reaches the citizen.
 5. **Transparency.** Citizens see every access to their data, including by government bodies.
-6. **A privilege is about its holder's own affairs.** The King has the Royal Treasury, can buy any car and
-   is held to none of the limits that protect a citizen from themselves — and has no access whatsoever to
-   anybody else's data. Privilege never becomes reach over other people.
+6. **A privilege is about its holder's own affairs.** The President has the Presidential Treasury, can buy
+   any car and is held to none of the limits that protect a citizen from themselves — and has no access
+   whatsoever to anybody else's data. Privilege never becomes reach over other people.
 
 ## Trust model and keys
 
@@ -201,7 +178,7 @@ NATS JetStream stream SARAB_EVENTS ◀── health.birth.notified {report id, p
 ## Assisted channel: service-centre employees (Phase 4)
 
 * Employees are staff accounts with their own password (never public). Their second factor — like every
-  one-time code in Brennmark — is sent by Telegram (see *One-time codes* below).
+  one-time code in Sarab — is sent by Telegram (see *One-time codes* below).
 * **The citizen must be present**: starting a counter session sends a 6-digit code to the citizen (by
   Telegram, standing in for their phone; the employee only sees "sent"); only after the employee enters the code the citizen reads out does the
   20-minute session open — for that one citizen. Opening someone's file alone is impossible.
@@ -407,8 +384,8 @@ citizen → Mithaq POST /api/identity/me/loans/<id>/accept   (fresh sign-in need
   rule that would let the bank read `/x/persons/<id>/employment` with any purpose. Both halves are tested
   from inside the bank container (`make attack-demo`, `make redteam-inside`).
 * The brackets and their limits live in the bank (`LOAN_LIMIT` in `services/bank-alwaha/src/money.ts`):
-  no income → 0, under 5k → 25,000, 5–10k → 60,000, 10–20k → 150,000, over 20k → 400,000 Crowns.
-  No bracket limit applies to the King's own affairs (see *The King* below).
+  no income → 0, under 5k → 25,000, 5–10k → 60,000, 10–20k → 150,000, over 20k → 400,000 SRD.
+  No bracket limit applies to the President's own affairs (see *The President* below).
 * One offer and one running loan per person are database guarantees (partial unique indexes); an offer
   nobody signs expires after 7 days.
 * The money is the citizen's to spend: nothing ties a loan to a purchase, and the bank and the dealership
@@ -428,68 +405,78 @@ citizen → Mithaq POST /api/identity/me/loans/<id>/accept   (fresh sign-in need
   purpose `citizen-self-service`) — so every look is an audited exchange that appears in their own
   "who accessed my data", exactly like a ministry read.
 
-## The King: the royal ID, the Treasury, and royal decrees
+## The President: his national ID, the Treasury, and presidential decrees
 
-Everything royal lives in `packages/shared/src/royal.ts` (the ID, the Treasury account number, the decree
-number format and `kingName()`), so there is exactly one place to look.
+Everything about the office lives in `packages/shared/src/royal.ts` (the ID, the Treasury account number,
+the decree number format and `presidentName()`), so there is exactly one place to look. The identifiers in
+that part of the system say *royal* — the service `royal-court`, the routes `/api/royal/…`, the JWT `typ`
+`sarab-royal-decree+jwt`, the event `royal.decree.published`, the `RD-` decree numbers, the `royal`
+database: an internal code name, like `sarab` itself, kept because existing signatures, sessions, decrees
+and Jisr rules depend on it. Everything a person reads says *President* / *Presidency*.
 
-**The royal national ID `1111111111`** is the single, documented exception to the Luhn check digit:
+**The national ID `1111111111`** is the single, documented exception to the Luhn check digit:
 `isValidNationalId()` in `seed.ts` accepts it as a constant and every other ID still has to compute. The
-King is otherwise a seeded citizen: a Civil Register record, a Mithaq account, a bank account, the same
-sign-in, the same consent screens, the same audit entries. His **display name is never hard-coded**: it
-comes from `KING_NAME` in `.env` (format `ar|en`, default `الملك|The King`), and the Civil Register —
-the source of truth for names — applies that value on every start.
+President is otherwise a seeded citizen: a Civil Register record, a Mithaq account, a bank account, the
+same sign-in, the same consent screens, the same audit entries. His **display name is never hard-coded**:
+it comes from `PRESIDENT_NAME` in `.env` (format `ar|en`, default `الرئيس|The President`; `KING_NAME` is
+the previous name of the same setting and still works), and the Civil Register — the source of truth for
+names — applies that value on every start.
 
-**The Royal Treasury** is one account at Bank Al-Waha with `unlimited = true`
+**The Presidential Treasury** is one account at Bank Al-Waha with `unlimited = true`
 (`services/bank-alwaha/src/schema.sql`). A payment from it is never refused for lack of funds: `transfer()`
 adds the amount to `total_spent` instead of debiting a balance, and still writes both transaction rows in
 the same database transaction. The balance column stays 0 and `balance >= 0` remains a database CHECK for
 every account, so the "unlimited" account cannot be used to push another account negative either. The
-portal shows *"Royal Treasury: unlimited"* and the total spent, and "—" where a running balance would be.
+portal shows *"Presidential Treasury: unlimited"* and the total spent, and "—" where a running balance
+would be.
 
 **Limits that protect a customer do not bind him for his own affairs.** The bank's bracket limit and the
-employment proof are skipped for the royal ID (the loan agreement then says the decision rests on the
-Treasury, and no proof was asked for); the `loans_one_offered` / `loans_one_active` unique indexes are
-rebuilt with `AND national_id <> '<royal id>'`, so the *database* exempts exactly one ID and nobody else.
-A dealership never learns who is buying before the consent, so "sold out" still applies when a purchase
-is *started*; once the buyer turns out to be the King the order is built to order — it never fails for
-stock and never takes a car out of the showroom.
+employment proof are skipped for that ID (the loan agreement then says the decision rests on the Treasury,
+and no proof was asked for); the `loans_one_offered` / `loans_one_active` unique indexes are rebuilt with
+`AND national_id <> '<that id>'`, so the *database* exempts exactly one ID and nobody else. A dealership
+never learns who is buying before the consent, so "sold out" still applies when a purchase is *started*;
+once the buyer turns out to be the President the order is built to order — it never fails for stock and
+never takes a car out of the showroom.
 
-**He is not an administrator.** There is no royal role, no royal Jisr rule, and no code path anywhere that
-reads another person's record for him. `make redteam` tries: another citizen's record, another account's
-payment, the audit log, every session, registering people — all refused like for any citizen.
+**He is not an administrator.** There is no presidential role, no Jisr rule for the office, and no code
+path anywhere that reads another person's record for him. `make redteam` tries: another citizen's record,
+another account's payment, the audit log, every session, registering people — all refused like for any
+citizen.
 
-**Royal decrees** are the Royal Court's own service (`services/royal-court`), its own database and its own
-key. The King writes a decree in Mithaq (`POST /api/identity/me/decrees`, King only, strong sign-in within
-15 minutes); Mithaq brings it to the Court through Jisr (purpose `royal-decree`, on behalf of himself), and
-the Court signs the exact published text as a JWS (`typ sarab-royal-decree+jwt`, over the decree's
-`document_sha256`) and publishes it:
+**Presidential decrees** are the Presidency's own service (`services/royal-court`), its own database and
+its own key. The President writes a decree in Mithaq (`POST /api/identity/me/decrees`, him only, strong
+sign-in within 15 minutes); Mithaq brings it to the Presidency through Jisr (purpose `royal-decree`, on
+behalf of himself), which signs the exact published text as a JWS (`typ sarab-royal-decree+jwt`, over the
+decree's `document_sha256`) and publishes it:
 
-* `GET /api/royal/decrees` — every decree with its text, its signature and the Court's public key;
-* `GET /api/royal/key` — the Court's public JWK, so anyone can verify a decree outside this portal;
+* `GET /api/royal/decrees` — every decree with its text, its signature and the Presidency's public key;
+* `GET /api/royal/key` — its public JWK, so anyone can verify a decree outside this portal;
 * `POST /api/royal/verify` — paste a signature (and optionally a text): the answer says whether the
   signature verifies, whether it is the signature of a published decree, and whether the text still
   matches what was signed. The portal's decrees page is built around it: change one letter and watch it
   fail.
 
-**Naturalisation by royal decree.** A decree of kind `naturalisation` names a person. The registrar enters
-its number in the Civil Registry form; the register reads the decree from the Court through Jisr (purpose
-`decree-check`), verifies the Court's signature itself, and checks that the decree is a naturalisation, was
-issued by the King, has not been altered (the hash of its text) and names this very person. The number is
+Decrees issued before the office was renamed keep the text they were signed with — the signature covers it
+— and the decrees page lists them under the new heading.
+
+**Naturalisation by decree.** A decree of kind `naturalisation` names a person. The registrar enters its
+number in the Civil Registry form; the register reads the decree from the Presidency through Jisr (purpose
+`decree-check`), verifies its signature itself, and checks that the decree is a naturalisation, was issued
+by the President, has not been altered (the hash of its text) and names this very person. The number is
 stored as the registration's reference under a partial unique index, so one decree naturalises one person,
 even in a race. *"Citizen missing from the register"* is unchanged and needs no decree.
 
-**Threat model.** Whoever holds the Court's key can sign a decree; that is what the key is for. On its own
-it buys nothing: the Court has no rule to any register, ministry, bank or consent service
+**Threat model.** Whoever holds the decree key can sign a decree; that is what the key is for. On its own
+it buys nothing: that member has no rule to any register, ministry, bank or consent service
 (`make attack-demo` runs ten such attempts inside its container), a decree is a public text, and turning
 one into a national ID needs a registrar account as well — plus the register's own checks above. A
-compromised Mithaq cannot issue a decree in anybody else's name: the Court accepts only the King acting
-for himself (`make redteam-inside`).
+compromised Mithaq cannot issue a decree in anybody else's name: only the President acting for himself is
+accepted (`make redteam-inside`).
 
 ## The vehicle catalog (real makes and models)
 
 `packages/shared/src/vehicles.ts` is the single catalog: 39 real makes and 254 models with body type,
-production years and Arabic + English names (the one piece of non-fictional data in Brennmark). A vehicle
+production years and Arabic + English names (the one piece of non-fictional data in Sarab). A vehicle
 record stores the **codes** (`make_code`, `model_code`, `body_type`); names are resolved on every read
 (`services/property/src/vehicle.ts`), so a catalog change renames every record in both languages, and
 events carry both names so a message can be written in either one. The staff form is driven by the same
@@ -680,7 +667,7 @@ insider who could also rewrite the server's anchor file can hide at most the las
 ## Operations: monitoring
 
 `services/ops/src/monitor.ts`, one tick a minute. Container facts come from `docker-api`
-(`services/docker-api`, the project's own minimal proxy; the Docker socket is mounted only there, read-only, and
+(`services/docker-api`, Sarab's own minimal proxy; the Docker socket is mounted only there, read-only, and
 only ops shares its internal network). It allows `GET` only, answers only about the project's own
 containers, and serves only the container list, state and health (no environment variables, mounts or
 command line), stats and logs. Copying files out (`archive`, `export`), exec, start, stop, create, images,
@@ -731,7 +718,7 @@ external uptime monitor would cover that.
 | 3 | NATS JetStream event bus: "baby born" → birth record → family registry → health file → child benefit, no forms; citizen inbox; delegation with signed mandates (son renews elderly father's vehicle registration) | **done** |
 | 4 | Service-centre employee role (assisted channel: citizen confirms with a code, every action logged with employee ID and reported to the citizen); admin tamper demo | **done** |
 | 5 | Accessibility pass: session-timeout warning (WCAG 2.2.1), date-field focus ring, Tab-through/reflow/forced-colours tests, accessibility-tree snapshots, manual NVDA/VoiceOver test script ([accessibility.md](accessibility.md)); home-page polish | **done** (manual screen-reader run still to do) |
-| K | The kingdom: the country renamed (display only; `sarab` stays the internal code name), the **Crown** as the currency, the **King** as a citizen with the Royal Treasury and no access to anyone else, the **Royal Court** signing published **royal decrees**, naturalisation by decree, and every portal list joined with `Intl.ListFormat` | **done** |
+| P | The **President**: a citizen with the Presidential Treasury and no access to anyone else, the **Presidency** signing published **presidential decrees**, naturalisation by decree, and every portal list joined with `Intl.ListFormat` | **done** |
 | 6 | Hardening: **citizen keys on their own devices** (passkey-bound: signing keys generated and kept on the device / in a wallet app, the server stores only public keys; signing and SD-JWT key binding happen client-side after a passkey check), **early session revocation** (server-side session table + revocation list checked by every service, "sign out everywhere", admin kill-switch), **signed Jisr responses** (target signs status + body hash + request id; Jisr verifies and logs the response hash; callers verify too) | **done** |
 
 ## Automated tests clean up after themselves
@@ -743,10 +730,11 @@ record, labor rows and child benefit, the Mithaq account (passkeys, keys, sessio
 codes), the parents' life event and the inbox messages it caused (found through the bus
 correlation ID now stored with each inbox message). Leftovers of an interrupted run are removed by the next
 run (anything tagged and older than an hour) or by `make test-cleanup`. Only people who entered through a
-birth or a registration can be deleted, never the seeded population. The King is seeded, so he is never
-deleted — but what the tests do in his name is undone: the decrees they published are found by the run tag
-in their text, and his cars, payments and loans of the last hour are removed with the Royal Treasury's
-total spent recomputed from what is left (so a car bought as the King while clicking through the demo also
-goes if a test runs within the hour, and anything older stays). Jisr's audit log is **kept** (deleting
-from a hash chain would break it); the removed national IDs are retired (`retired_national_ids`) so they are
-never given to a new person whose access log would then show test entries.
+birth or a registration can be deleted, never the seeded population. The President is seeded, so he is
+never deleted — but what the tests do in his name is undone: the decrees they published are found by the
+run tag in their text, and his cars, payments and loans of the last hour are removed with the Presidential
+Treasury's total spent recomputed from what is left (so a car bought as the President while clicking
+through the demo also goes if a test runs within the hour, and anything older stays). Jisr's audit log is
+**kept** (deleting from a hash chain would break it); the removed national IDs are retired
+(`retired_national_ids`) so they are never given to a new person whose access log would then show test
+entries.

@@ -135,7 +135,7 @@ export function App() {
           <Route path="/dealers" element={<Dealers />} />
           <Route path="/dealers/:slug" element={<Dealer />} />
           <Route path="/dealers/:slug/callback" element={<DealerCallback />} />
-          {/* The royal decrees are public: everyone can read them and check a signature. */}
+          {/* The presidential decrees are public: everyone can read them and check a signature. */}
           <Route path="/decrees" element={<Decrees />} />
           {/* Staff tools: employees, and the administrator (who has every staff permission). */}
           <Route path="/counter" element={<RequireRole roles={['employee', 'admin']}><Counter /></RequireRole>} />
@@ -163,7 +163,7 @@ export function App() {
           <a href="/api/jisr/docs" lang="en">Jisr</a>{' · '}
           <a href="/api/registry/docs" lang="en">Civil Registry</a>{' · '}
           <a href="/api/bank/docs" lang="en">Bank Al-Waha</a>{' · '}
-          <a href="/api/royal/docs" lang="en">Royal Court</a>{' · '}
+          <a href="/api/royal/docs" lang="en">Presidency</a>{' · '}
           <a href="/api/dealer-sahara/docs" lang="en">Sahara Motors (dealership)</a>{' · '}
           <a href="/api/jisr/events" lang="en">Event-bus policy (JSON)</a>
         </p>

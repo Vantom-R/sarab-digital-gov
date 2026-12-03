@@ -6,7 +6,7 @@ import { installJisrGuard, requireJisr, jisrCall } from '#shared/jisr.ts';
 import { jwtVerify } from 'jose';
 import { memberPublicKey, sha256hex } from '#shared/crypto.ts';
 import { population, luhnDigit, ageOn, isValidNationalId, CITIES, DISTRICTS, personById } from '#shared/seed.ts';
-import { ROYAL_COURT, ROYAL_ID, kingName } from '#shared/royal.ts';
+import { ROYAL_COURT, ROYAL_ID, presidentName } from '#shared/royal.ts';
 import { NATIONALITY_CODE } from '#shared/catalog.ts';
 import { initEvents, emitEvent, startOutboxPump, onEvents } from '#shared/events.ts';
 import { registerRecords } from './records.ts';
@@ -33,28 +33,29 @@ if (n === 0) {
   });
 }
 
-// The King was added to the population when the republic became a kingdom, so an existing register gets
-// his record here (and only his). His display name follows KING_NAME in .env: the register is the source
-// of truth for it, so the value is applied on every start.
+// The President is part of the seeded population, so an existing register gets his record here (and only
+// his). His display name follows PRESIDENT_NAME in .env: the register is the source of truth for it, so
+// the value is applied on every start.
 {
-  const king = personById(ROYAL_ID)!;
+  const president = personById(ROYAL_ID)!;
   await db.query(
     `INSERT INTO persons (national_id, given_name_ar, given_name_en, family_name_ar, family_name_en, gender, birth_date, nationality,
        marital_status, city_ar, city_en, district_ar, district_en, street, phone, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'alive') ON CONFLICT (national_id) DO NOTHING`,
-    [king.national_id, king.given_name.ar, king.given_name.en, king.family_name.ar, king.family_name.en, king.gender, king.birth_date,
-      king.nationality, king.marital_status, king.address.city.ar, king.address.city.en, king.address.district.ar,
-      king.address.district.en, king.address.street, king.phone],
+    [president.national_id, president.given_name.ar, president.given_name.en, president.family_name.ar, president.family_name.en,
+      president.gender, president.birth_date, president.nationality, president.marital_status, president.address.city.ar,
+      president.address.city.en, president.address.district.ar, president.address.district.en, president.address.street, president.phone],
   );
-  const name = kingName();
+  const name = presidentName();
   await db.query(
     `UPDATE persons SET given_name_ar = $2, given_name_en = $3, updated_at = now()
      WHERE national_id = $1 AND (given_name_ar, given_name_en) <> ($2, $3)`,
     [ROYAL_ID, name.ar, name.en],
   );
-  // The nationality code changed with the name of the country; the records themselves are the same people.
-  const moved = await db.query('UPDATE persons SET nationality = $1 WHERE nationality = $2', [NATIONALITY_CODE, 'SRB']);
-  if (moved.rowCount) console.log(`registry: nationality code SRB -> ${NATIONALITY_CODE} on ${moved.rowCount} records`);
+  // The nationality code follows the name of the country; the records themselves are the same people.
+  // (A short-lived rename wrote BMK into these rows; this puts them back, and is a no-op afterwards.)
+  const moved = await db.query('UPDATE persons SET nationality = $1 WHERE nationality = $2', [NATIONALITY_CODE, 'BMK']);
+  if (moved.rowCount) console.log(`registry: nationality code BMK -> ${NATIONALITY_CODE} on ${moved.rowCount} records`);
 }
 
 const app = await createService({
@@ -134,8 +135,8 @@ const DECREE = { type: 'string', pattern: '^RD-\\d{4}-\\d{4}$' } as const;
 const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLocaleLowerCase() === b.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 
 /**
- * Naturalisation is an act of the King. The registrar enters the number of the royal decree; this
- * register reads that decree from the Royal Court (through Jisr, audited), verifies the Court's
+ * Naturalisation is an act of the President. The registrar enters the number of the decree; this
+ * register reads that decree from the Presidency (through Jisr, audited), verifies the Presidency's
  * signature on it itself, and checks that the decree really names the person being registered.
  * Without a valid decree naming them, no national ID is issued. "Citizen missing from the register"
  * is unchanged: it needs no decree.
@@ -147,7 +148,7 @@ async function royalDecreeFor(number: string, name: { ar: string; en: string }):
       target: ROYAL_COURT, method: 'GET', path: `/x/decrees/${encodeURIComponent(number)}`, purpose: 'decree-check',
     });
   } catch (e: any) {
-    if (e?.statusCode === 404) throw httpError(422, 'validation_failed', 'There is no royal decree with that number', { problems: [{ field: 'decree_number', code: 'decree_not_found' }] });
+    if (e?.statusCode === 404) throw httpError(422, 'validation_failed', 'There is no presidential decree with that number', { problems: [{ field: 'decree_number', code: 'decree_not_found' }] });
     throw e;
   }
   const d = answer.decree;
@@ -155,18 +156,18 @@ async function royalDecreeFor(number: string, name: { ar: string; en: string }):
   try {
     ({ payload } = await jwtVerify(String(d?.signature ?? ''), await memberPublicKey(ROYAL_COURT), { issuer: ROYAL_COURT, typ: 'sarab-royal-decree+jwt' }));
   } catch (e) {
-    throw httpError(422, 'validation_failed', `The royal decree does not carry a valid Royal Court signature: ${(e as Error).message}`, { problems: [{ field: 'decree_number', code: 'decree_signature_invalid' }] });
+    throw httpError(422, 'validation_failed', `The decree does not carry a valid signature from the Presidency: ${(e as Error).message}`, { problems: [{ field: 'decree_number', code: 'decree_signature_invalid' }] });
   }
   const fail = (code: string, message: string) => httpError(422, 'validation_failed', message, { problems: [{ field: 'decree_number', code }] });
   if (payload.number !== number) throw fail('decree_number_mismatch', 'The signature belongs to a different decree');
-  if (payload.kind !== 'naturalisation') throw fail('decree_not_naturalisation', 'That royal decree is not a naturalisation decree');
-  if (payload.issued_by !== ROYAL_ID) throw fail('decree_not_royal', 'That decree was not issued by the King');
+  if (payload.kind !== 'naturalisation') throw fail('decree_not_naturalisation', 'That presidential decree is not a naturalisation decree');
+  if (payload.issued_by !== ROYAL_ID) throw fail('decree_not_royal', 'That decree was not issued by the President');
   if (payload.document_sha256 !== sha256hex(String(d.document ?? ''))) throw fail('decree_altered', 'The text of that decree does not match what was signed');
   const named = payload.subject_name as { ar?: string; en?: string } | null;
   const asked = `${name.ar}`.trim();
   const askedEn = `${name.en}`.trim();
   if (!named || !(sameName(named.ar ?? '', asked) || sameName(named.en ?? '', askedEn))) {
-    throw fail('decree_names_someone_else', 'That royal decree does not name this person');
+    throw fail('decree_names_someone_else', 'That presidential decree does not name this person');
   }
   return { number };
 }
@@ -199,7 +200,7 @@ app.post('/x/persons', {
         father_id: ID, mother_id: ID, spouse_id: ID,
         reason: { type: 'string', enum: ['naturalization', 'missing-record'] },
         reference: { type: 'string', maxLength: 60, pattern: '^[^<>{}]*$' },
-        /** The royal decree that naturalises this person (required when reason is "naturalization"). */
+        /** The presidential decree that naturalises this person (required when reason is "naturalization"). */
         decree_number: DECREE,
         confirm_not_duplicate: { type: 'boolean' },
       },
@@ -218,7 +219,7 @@ app.post('/x/persons', {
   if (ageOn(b.birth_date) > 120) problems.push({ field: 'birth_date', code: 'implausible' });
   for (const f of ['father_id', 'mother_id', 'spouse_id']) if (b[f] && !isValidNationalId(b[f])) problems.push({ field: f, code: 'invalid_id' });
   if (problems.length) throw httpError(422, 'validation_failed', 'Some details are not valid', { problems });
-  // The King's decree is checked BEFORE anything is written, and it is the only way to naturalise.
+  // The decree is checked BEFORE anything is written, and it is the only way to naturalise.
   const decree = b.reason === 'naturalization'
     ? await royalDecreeFor(String(b.decree_number), {
       ar: `${String(b.given_name.ar).trim()} ${String(b.family_name.ar).trim()}`,
@@ -266,7 +267,7 @@ app.post('/x/persons', {
         [nationalId, b.reason, decree ? decree.number : (b.reference?.trim() || null), ctx.onBehalfOf, ctx.requestId]);
     } catch (e: any) {
       if (e?.code === '23505' && decree) {
-        throw httpError(409, 'decree_already_used', 'That royal decree has already naturalised someone', { decree_number: decree.number });
+        throw httpError(409, 'decree_already_used', 'That presidential decree has already naturalised someone', { decree_number: decree.number });
       }
       throw e;
     }

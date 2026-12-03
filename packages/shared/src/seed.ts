@@ -1,10 +1,10 @@
-// Deterministic FAKE population for the Kingdom of Brennmark.
+// Deterministic FAKE population for the Republic of Sarab.
 // Every ministry derives its own slice from this same generator, so national IDs line up
 // across services WITHOUT any central database. All names/places are fictional.
 
 import type { Bilingual } from './catalog.ts';
 import { NATIONALITY_CODE } from './catalog.ts';
-import { ROYAL_ID, kingName } from './royal.ts';
+import { ROYAL_ID, presidentName } from './royal.ts';
 
 export interface SeedPerson {
   national_id: string;
@@ -12,7 +12,7 @@ export interface SeedPerson {
   family_name: Bilingual;
   gender: 'M' | 'F';
   birth_date: string; // YYYY-MM-DD
-  nationality: string;   // the kingdom's own code (catalog.ts: NATIONALITY_CODE)
+  nationality: string;   // the country's own code (catalog.ts: NATIONALITY_CODE)
   marital_status: 'single' | 'married' | 'widowed';
   address: { city: Bilingual; district: Bilingual; street: string };
   father_id: string | null;
@@ -43,8 +43,8 @@ export function luhnDigit(base: string): string {
   return String((10 - (sum % 10)) % 10);
 }
 /**
- * Every national ID carries a Luhn check digit — with ONE documented exception: the royal ID
- * (packages/shared/src/royal.ts). It is the only ID in the kingdom that does not compute, it is a
+ * Every national ID carries a Luhn check digit — with ONE documented exception: the President's ID
+ * (packages/shared/src/royal.ts). It is the only ID in the republic that does not compute, it is a
  * constant, and nothing else is exempt: every other ID still has to pass the check.
  */
 export const isValidNationalId = (id: string) =>
@@ -150,11 +150,11 @@ export function population(): SeedPerson[] {
       });
     }
   }
-  // ---- The King: a citizen like any other, with the one exceptional national ID ----
-  // He is added last, so no other person's ID depends on him. His name comes from .env (KING_NAME).
+  // ---- The President: a citizen like any other, with the one exceptional national ID ----
+  // He is added last, so no other person's ID depends on him. His name comes from .env (PRESIDENT_NAME).
   person({
-    national_id: ROYAL_ID, given_name: kingName(), family_name: { ar: '', en: '' }, gender: 'M',
-    birth_date: '1969-04-23', address: { city: CITIES[0]!, district: DISTRICTS[0]!, street: '1 Royal Palace Rd' },
+    national_id: ROYAL_ID, given_name: presidentName(), family_name: { ar: '', en: '' }, gender: 'M',
+    birth_date: '1969-04-23', address: { city: CITIES[0]!, district: DISTRICTS[0]!, street: '1 Presidential Palace Rd' },
   });
 
   cache = people;

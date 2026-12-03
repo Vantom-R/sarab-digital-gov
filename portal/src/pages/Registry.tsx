@@ -22,7 +22,7 @@ type FormState = typeof EMPTY;
 type FieldKey = keyof FormState;
 // Server field names → form fields.
 const SERVER_FIELD: Record<string, FieldKey> = { birth_date: 'birth_date', father_id: 'father_id', mother_id: 'mother_id', spouse_id: 'spouse_id', decree_number: 'decree_number' };
-/** A royal decree number, as the Royal Court writes it (packages/shared/src/royal.ts). */
+/** A presidential decree number, as the Presidency writes it (packages/shared/src/royal.ts). */
 const DECREE_NUMBER = /^RD-\d{4}-\d{4}$/;
 
 export function Registry() {
@@ -58,7 +58,7 @@ export function Registry() {
       if (!f[k].trim()) fe[k] = t('errRequired');
     }
     for (const k of ['father_id', 'mother_id', 'spouse_id'] as FieldKey[]) if (f[k].trim() && !/^\d{10}$/.test(f[k].trim())) fe[k] = t('reg_err_invalid_id');
-    // Naturalisation is an act of the King: without the number of a signed royal decree naming this
+    // Naturalisation is an act of the President: without the number of a signed decree naming this
     // person, the Civil Registry issues no national ID — so the form asks for it here.
     if (f.reason === 'naturalization') {
       if (!f.decree_number.trim()) fe.decree_number = t('reg_err_decree_required');

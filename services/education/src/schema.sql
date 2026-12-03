@@ -31,10 +31,10 @@ CREATE TABLE IF NOT EXISTS record_changes (
 );
 CREATE INDEX IF NOT EXISTS record_changes_person_idx ON record_changes (national_id, id DESC);
 
--- The country became the Kingdom of Brennmark, and the national university that carried the old name was
--- renamed with it (packages/shared/src/seed-ministries.ts): the degrees already on file say so too.
+-- A short-lived rename of the country renamed the national university with it; the name is back to what
+-- it was (packages/shared/src/seed-ministries.ts) and the degrees already on file say so too.
 -- Idempotent: after the first start these match nothing.
-UPDATE degrees SET institution = jsonb_build_object('ar', 'جامعة برينمارك الوطنية', 'en', 'Brennmark National University')
- WHERE institution->>'en' = 'Sarab National University';
-UPDATE enrollments SET institution = jsonb_build_object('ar', 'جامعة برينمارك الوطنية', 'en', 'Brennmark National University')
- WHERE institution->>'en' = 'Sarab National University';
+UPDATE degrees SET institution = jsonb_build_object('ar', 'جامعة سراب الوطنية', 'en', 'Sarab National University')
+ WHERE institution->>'en' = 'Brennmark National University';
+UPDATE enrollments SET institution = jsonb_build_object('ar', 'جامعة سراب الوطنية', 'en', 'Sarab National University')
+ WHERE institution->>'en' = 'Brennmark National University';

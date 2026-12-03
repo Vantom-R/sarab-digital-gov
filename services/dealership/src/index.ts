@@ -296,7 +296,7 @@ async function registerCar(p: any, receipt: string): Promise<any> {
   const { rows: [u] } = await db.query(
     "UPDATE purchases SET status = 'registered', plate = $2, registration_expiry = $3, updated_at = now() WHERE id = $1 RETURNING *",
     [p.id, out.plate, out.registration_expiry]);
-  // A royal order is built for the King: it is never refused for stock and never takes a car out of the
+  // A presidential order is built to order: it is never refused for stock and never takes a car out of the
   // showroom. (Who the buyer is only becomes known after the consent, which is the whole point of the
   // design — so the showroom's "sold out" still applies to everyone when a purchase is STARTED.)
   if (!isRoyal(p.buyer_id)) await db.query('UPDATE stock SET sold = LEAST(quantity, sold + 1) WHERE sku = $1', [p.sku]);

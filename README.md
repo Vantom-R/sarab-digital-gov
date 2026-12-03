@@ -1,21 +1,14 @@
-# Kingdom of Brennmark — a fully digital government (learning prototype)
+# Republic of Sarab — a fully digital government (learning prototype)
 
-> **Fictional country, fake data only.** The Kingdom of Brennmark (مملكة برينمارك), its ministries, its
-> citizens and its King are invented. Every person in the seed data is generated. Nothing here is
-> affiliated with, or modelled on the branding of, any real government, monarchy or company.
->
-> The currency is the **Crown** (تاج), the people are **Brennish** (برينماركي) and the nationality code is
-> the fictional **BMK**. Inside the code the project keeps its original code name **sarab**: the Docker
-> project, container and volume names, database names, cookie and header names, JWT `typ` values, event
-> subjects and the repository name are unchanged, because renaming them would invalidate existing
-> signatures, sessions and passkeys. Documents signed before the rename keep the text they were signed
-> with; only new ones carry the new name.
+> **Fictional country, fake data only.** The Republic of Sarab (جمهورية سَراب), its ministries, its
+> citizens and its President are invented. Every person in the seed data is generated. Nothing here is
+> affiliated with, or modelled on the branding of, any real government or company.
 
 ---
 
-## What Brennmark is
+## What Sarab is
 
-Brennmark is a small, architecturally honest prototype of a digital state, built to learn how the pieces
+Sarab is a small, architecturally honest prototype of a digital state, built to learn how the pieces
 of a real e-government fit together: digital identity, ministries that each own their data, a secure data
 exchange layer, citizen consent, selective-disclosure proofs, a tamper-evident audit log, life events that
 flow between ministries without forms, delegation — and a monarch whose privileges stop at his own
@@ -35,7 +28,7 @@ coding agent) under the author's direction, and it contains **fake data only**.
 | Event bus | NATS JetStream | Life events ("a baby was born") reach every ministry that needs them; signed, least-privilege, audited |
 | Demo company | **Bank Al-Waha** (بنك الواحة) | Opens an account with no forms: identity + consent + a selective-disclosure proof. Holds the citizens' balances and transaction history, moves money only on the citizen's own signature, and lends from proofs alone |
 | Demo companies | **Seven car dealerships** | Private companies selling the real car brands. Each has its own service, database, key, private network and allowed-data list |
-| Royal Court | **الديوان الملكي** (الديوان) | Holds the key that signs **royal decrees**, and nothing else: every decree is published with its signature for anyone to verify, and no access rule leads from the Court to any register, ministry, bank or consent service |
+| Presidency | **رئاسة الجمهورية** (الرئاسة) | Holds the key that signs **presidential decrees**, and nothing else: every decree is published with its signature for anyone to verify, and no access rule leads from it to any register, ministry, bank or consent service |
 | Web portal | — | Arabic (right-to-left) first, and English; citizen, bank, service-centre and admin views |
 
 ## Architecture in brief
@@ -92,29 +85,30 @@ coding agent) under the author's direction, and it contains **fake data only**.
   exact salary — and the proof itself carries no amount. The bank approves or declines with a clear reason,
   the citizen accepts by signing the agreement, and the money is in the account at once, to spend wherever
   they like. The bank and the dealership never talk about the citizen beyond that one payment request.
-* **The King, and what a privilege may be.** Brennmark is a kingdom, and the King is a **citizen**:
+* **The President, and what a privilege may be.** The President of the Republic is a **citizen**:
   national ID `1111111111` (the one documented exception to the check digit every other ID must pass), the
   same sign-in, the same consent screens, the same audit entries. His display name is never hard-coded —
-  it comes from `KING_NAME` in `.env`, and the Civil Register applies it on every start. What is royal is
-  only about **his own affairs**: his account at the bank is the **Royal Treasury**, shown as
-  "Royal Treasury: unlimited" with a running total spent, and a payment from it is never refused for lack
-  of funds (every movement is still recorded, and `balance >= 0` stays a database check for every account);
-  he can buy any car from any dealership with no balance check and no loan; and limits that protect a
-  customer from themselves — an income-bracket loan limit, one loan at a time — do not bind him (the
-  database indexes exempt exactly that one ID). He gets **no** access to anybody else's data: no royal
-  staff role, no royal access rule, no royal read anywhere in the code. The red-team suite tries all of it.
-* **Royal decrees, published with their signature.** The King writes a decree in both languages; the Royal
-  Court signs the exact published text with the Court's own key and publishes it. Anyone — signed in or
-  not — can read every decree, fetch the Court's public key and verify a signature, or paste an altered
-  text and watch the check fail. A **naturalisation** is an act of the King: the decree names the person,
-  a registrar enters its number, and the Civil Registry verifies the Court's signature, that the decree is
-  a naturalisation issued by the King, that its text is unaltered, that it names this very person, and
-  that it has never been used — only then is a national ID issued. Whoever held the Court's key could sign
-  decrees, and nothing more: a decree is a public text, the Court can read nobody's records, and turning a
-  decree into citizenship needs a registrar as well.
+  it comes from `PRESIDENT_NAME` in `.env`, and the Civil Register applies it on every start. The office
+  is only about **his own affairs**: his account at the bank is the **Presidential Treasury**, shown as
+  "Presidential Treasury: unlimited" with a running total spent, and a payment from it is never refused
+  for lack of funds (every movement is still recorded, and `balance >= 0` stays a database check for every
+  account); he can buy any car from any dealership with no balance check and no loan; and limits that
+  protect a customer from themselves — an income-bracket loan limit, one loan at a time — do not bind him
+  (the database indexes exempt exactly that one ID). He gets **no** access to anybody else's data: no staff
+  role for the office, no access rule for it, no such read anywhere in the code. The red-team suite tries
+  all of it.
+* **Presidential decrees, published with their signature.** The President writes a decree in both
+  languages; the **Presidency** signs the exact published text with its own key and publishes it. Anyone —
+  signed in or not — can read every decree, fetch that public key and verify a signature, or paste an
+  altered text and watch the check fail. A **naturalisation** is an act of the President: the decree names
+  the person, a registrar enters its number, and the Civil Registry verifies the signature, that the decree
+  is a naturalisation issued by the President, that its text is unaltered, that it names this very person,
+  and that it has never been used — only then is a national ID issued. Whoever held that key could sign
+  decrees, and nothing more: a decree is a public text, the Presidency can read nobody's records, and
+  turning a decree into citizenship needs a registrar as well.
 * **A real vehicle catalog.** The vehicle register uses real makes and models — 39 makes and 254 models
   with their body types and the model years each was sold in, named in Arabic and English — the one piece
-  of non-fictional data in Brennmark. A record stores the catalog codes, so one catalog change renames every
+  of non-fictional data in Sarab. A record stores the catalog codes, so one catalog change renames every
   record in both languages, and the staff form offers make → model → year → colour with no free text.
 * **Operations.** A monitor (containers, health, errors, disk, memory), encrypted backups with a restore
   test, a maintenance mode for planned redeploys, and alerts. Everything runs in Docker Compose, and the
@@ -149,8 +143,8 @@ Then open **http://localhost:18090**.
   * Yousef Al-Nakhli `1100000056`: aged 16, so the bank refuses him without seeing his birth date.
   * Omar Al-Nakhli `1100000031`: acts for his father Saleh as a delegate.
   * Saleh Al-Nakhli `1100000015`: elderly father; delegation and service-centre demos.
-  * The King `1111111111`: the Royal Treasury, buying any car, and issuing royal decrees.
-  * Money: Layla has 38,000 Crowns (enough for a loan demo, not for a new car), Omar 2,800 (the
+  * The President `1111111111`: the Presidential Treasury, buying any car, and issuing decrees.
+  * Money: Layla has 38,000 Sarabi dinars (enough for a loan demo, not for a new car), Omar 2,800 (the
     "not enough balance" case), Saleh 96,000 and Aminah 158,000 — so buying a car, being refused, and
     taking a loan first can all be demonstrated with the seeded citizens.
   * The rest of the generated population: run `make citizens` to list them.
@@ -187,7 +181,7 @@ The portal was built for screen-reader users from the start, in Arabic and Engli
 * Long lists have paging (20 per page) and filters, so a screen reader is not flooded.
 * Every list of words is joined the way the current language joins lists (one shared helper over
   `Intl.ListFormat`), so an English page never shows an Arabic comma, and every amount is written with its
-  currency in words ("48,000 Crowns" / "48,000 تاج") rather than a bare number or a symbol.
+  currency in words ("48,000 Sarabi dinars" / "48,000 دينار سرابي") rather than a bare number or a symbol.
 * `make a11y` runs axe, keyboard and focus tests in both languages. [docs/accessibility.md](docs/accessibility.md)
   has the manual NVDA and VoiceOver test script.
 
@@ -200,19 +194,18 @@ The project includes its own attack suites, run from the machine itself:
   vehicle sales (selling a car you do not own, accepting an offer meant for someone else, two buyers at
   the same moment, replaying an acceptance), money (paying from someone else's account, two approvals of
   one payment at the same moment, spending more than the balance, a dealership asking for more data than
-  it may, accepting someone else's loan offer), the King (guessing his password, getting his national ID
-  or his unlimited balance, issuing a decree as somebody else, a tampered or rewritten decree, naturalising
-  a person without a valid decree), injection, path traversal, SSRF, XSS, CORS and CSRF.
+  it may, accepting someone else's loan offer), the President (guessing his password, getting his national
+  ID or his unlimited balance, issuing a decree as somebody else, a tampered or rewritten decree,
+  naturalising a person without a valid decree), injection, path traversal, SSRF, XSS, CORS and CSRF.
 * `make redteam-inside`: 75 attempts in which an attacker who already controls one container (the gateway,
-  the bank, the operations container, Jisr, Mithaq, a car dealership or the Royal Court) tries to go further — among them a
+  the bank, the operations container, Jisr, Mithaq, a car dealership or the Presidency) tries to go further — among them a
   compromised identity service trying to change the price after a sale contract was signed or the amount
   after a payment was authorised, to sign with its own key, or to pay someone else's bill from an account;
   a compromised dealership reading a balance or a salary, or registering a car with a receipt it signed
   itself; a compromised bank looking for an exact salary inside the proof it is allowed to get; a
-  compromised Royal Court trying to read any citizen's record, pay itself from the Royal Treasury or
-  register a citizen with a decree it just signed; and a compromised identity service issuing a royal
-  decree in somebody else's name. It also includes a "perfect" audit-log rewrite on a copy restored from
-  a backup.
+  compromised Presidency trying to read any citizen's record, pay itself from the Presidential Treasury or
+  register a citizen with a decree it just signed; and a compromised identity service issuing a decree in
+  somebody else's name. It also includes a "perfect" audit-log rewrite on a copy restored from a backup.
 
 Fixes made after these runs include:
 * consent bound to its own request;

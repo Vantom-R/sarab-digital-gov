@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS vehicle_sales (
   plate             text NOT NULL REFERENCES vehicles(plate),
   seller_id         text NOT NULL,
   buyer_id          text NOT NULL,
-  price             integer NOT NULL,                 -- Crowns
+  price             integer NOT NULL,                 -- Sarabi dinars
   status            text NOT NULL CHECK (status IN ('offered','completed','declined','cancelled','expired')),
   lang              text NOT NULL CHECK (lang IN ('ar','en')),   -- the portal language of whoever started it
   contract          text NOT NULL,                    -- the exact text both sides sign

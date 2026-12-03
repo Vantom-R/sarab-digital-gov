@@ -38,7 +38,7 @@ export const DEALERS: DealerInfo[] = [
     id: 'dealer-sahara', slug: 'sahara',
     name: bi('معارض الصحراء للسيارات', 'Sahara Motors'),
     city: bi('واحة النخيل', 'Wahat Al-Nakheel'),
-    about: bi('الوكيل المعتمد لتويوتا ولكزس في مملكة برينمارك.', 'Authorised dealer for Toyota and Lexus in the Kingdom of Brennmark.'),
+    about: bi('الوكيل المعتمد لتويوتا ولكزس في جمهورية سَراب.', 'Authorised dealer for Toyota and Lexus in the Republic of Sarab.'),
     makes: ['toyota', 'lexus'],
     needs: DEALER_CLAIMS,
   },
@@ -111,7 +111,7 @@ export const TRIMS: Record<TrimKey, { name: Bilingual; factor: number }> = {
 };
 export const TRIM_KEYS = Object.keys(TRIMS) as TrimKey[];
 
-// ---------------- Prices (Crowns) ----------------
+// ---------------- Prices (Sarabi dinars) ----------------
 
 type Tier = 'value' | 'mass' | 'upper' | 'premium' | 'luxury' | 'exotic';
 const TIER_BASE: Record<Tier, number> = { value: 48_000, mass: 78_000, upper: 112_000, premium: 215_000, luxury: 430_000, exotic: 1_300_000 };

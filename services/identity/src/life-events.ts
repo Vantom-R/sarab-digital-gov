@@ -349,13 +349,13 @@ function message(e: SarabEvent, to: string, delegations: Map<string, any>): { ti
         },
         link: '/citizen/banking',
       };
-    // ---- The King's own inbox: the decree he issued, and where everyone can read it ----
+    // ---- The President's own inbox: the decree he issued, and where everyone can read it ----
     case 'royal.decree.published':
       return {
-        title: { ar: 'نُشر أمرك الملكي', en: 'Your royal decree is published' },
+        title: { ar: 'نُشر مرسومك الرئاسي', en: 'Your presidential decree is published' },
         body: {
-          ar: `الأمر الملكي ${d.number} (${d.title?.ar ?? ''}) موقَّع بمفتاح الديوان الملكي ومنشور للجميع في صفحة الأوامر الملكية، ويمكن لأي شخص التحقق من توقيعه.`,
-          en: `Royal decree ${d.number} (${d.title?.en ?? ''}) is signed with the Royal Court’s key and published for everyone on the royal decrees page, where anyone can verify its signature.`,
+          ar: `المرسوم الرئاسي ${d.number} (${d.title?.ar ?? ''}) موقَّع بمفتاح رئاسة الجمهورية ومنشور للجميع في صفحة المراسيم الرئاسية، ويمكن لأي شخص التحقق من توقيعه.`,
+          en: `Presidential decree ${d.number} (${d.title?.en ?? ''}) is signed with the Presidency’s key and published for everyone on the presidential decrees page, where anyone can verify its signature.`,
         },
         link: '/decrees',
       };

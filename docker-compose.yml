@@ -1,4 +1,4 @@
-# Kingdom of Brennmark — fictional digital government prototype ("sarab" is the internal code name).
+# Republic of Sarab — fictional digital government prototype.
 #
 # Network design (mirrors X-Road's "security server" idea):
 #   * Each member service sits on its own private network ex-<member> shared ONLY with Jisr,
@@ -110,7 +110,8 @@ services:
     environment:
       <<: *node-env
       MEMBER_ID: mithaq
-      KING_NAME: ${KING_NAME:-الملك|The King}
+      PRESIDENT_NAME: ${PRESIDENT_NAME:-}
+      KING_NAME: ${KING_NAME:-}   # the previous name of PRESIDENT_NAME, still honoured
       NATS_PASSWORD: ${NATS_PW_MITHAQ}
       DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
       RP_ID: ${RP_ID}
@@ -245,7 +246,8 @@ services:
     environment:
       <<: *node-env
       MEMBER_ID: civil-registry
-      KING_NAME: ${KING_NAME:-الملك|The King}
+      PRESIDENT_NAME: ${PRESIDENT_NAME:-}
+      KING_NAME: ${KING_NAME:-}   # the previous name of PRESIDENT_NAME, still honoured
       NATS_PASSWORD: ${NATS_PW_CIVIL_REGISTRY}
       DATABASE_URL: postgres://registry:${REGISTRY_DB_PASSWORD}@registry-db:5432/registry
     volumes:
@@ -341,7 +343,7 @@ services:
     volumes: [property-data:/var/lib/postgresql/data]
     networks: [db-property]
 
-  # ---------------- Royal Court: the royal decrees (services/royal-court) ----------------
+  # ------------- The Presidency: presidential decrees (services/royal-court) -------------
   # It holds the key that signs a decree and nothing else: no citizen data, and no Jisr rule that would
   # let it read any. Its public pages (/api/royal/…) publish every decree with its signature.
   royal-court:
@@ -352,7 +354,8 @@ services:
       <<: *node-env
       MEMBER_ID: royal-court
       NATS_PASSWORD: ${NATS_PW_ROYAL_COURT}
-      KING_NAME: ${KING_NAME:-الملك|The King}
+      PRESIDENT_NAME: ${PRESIDENT_NAME:-}
+      KING_NAME: ${KING_NAME:-}   # the previous name of PRESIDENT_NAME, still honoured
       DATABASE_URL: postgres://royal:${ROYAL_DB_PASSWORD}@royal-db:5432/royal
     volumes:
       - ./secrets/trust/members.json:/trust/members.json:ro

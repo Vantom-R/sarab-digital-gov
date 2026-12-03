@@ -255,11 +255,11 @@ pres otherpay "compromised Mithaq re-uses a signature for another payment" "a si
 pres othersub "compromised Mithaq pays someone else's bill from this account" "the bank checks whose request it is"
 pres balance  "the balance moved after all of the above" "the request was declined; nothing moved"
 
-# --- a compromised Royal Court: the decree key is all it has ---
-# The Court signs decrees, and that is the whole of its power. It has no access rule to any register, to
-# a ministry, to the bank or to Idhn, so a decree cannot become a read of anyone's data. (A compromised
-# Court CAN mint decrees — it holds the key — which is why a naturalisation still needs a registrar to
-# enter the number, the registry to verify the signature, and the decree to be unused: see docs.)
+# --- a compromised Presidency (service royal-court): the decree key is all it has ---
+# It signs decrees, and that is the whole of its power. It has no access rule to any register, to a
+# ministry, to the bank or to Idhn, so a decree cannot become a read of anyone's data. (A compromised
+# Presidency CAN mint decrees — it holds the key — which is why a naturalisation still needs a registrar
+# to enter the number, the registry to verify the signature, and the decree to be unused: see docs.)
 royal=$($DC exec -T royal-court node --input-type=module -e "
 const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
 const L='$LAYLA_ID';
@@ -271,19 +271,19 @@ await t('balance',()=>jisrCall({target:'bank-alwaha',method:'GET',path:\`/x/pers
 await t('salary',()=>jisrCall({target:'labor',method:'GET',path:\`/x/persons/\${L}/employment\`,purpose:'record-maintenance',subject:L}));
 await t('consent',()=>jisrCall({target:'idhn',method:'POST',path:'/x/requests',purpose:'royal-decree',body:{claims:['full_name'],return_url:'/decrees',validity_days:1,nonce:'redteamnonce0002'}}));
 await t('register',()=>jisrCall({target:'civil-registry',method:'POST',path:'/x/persons',purpose:'civil-registration',onBehalfOf:'employee:ROYAL-1',
-  body:{given_name:{ar:'بأمر',en:'ByDecree'},family_name:{ar:'ملكي',en:'Royal'},gender:'M',birth_date:'1980-01-01',city_index:0,district_index:0,street:'1 A',phone:'+999 50 000 0002',reason:'naturalization',decree_number:'RD-2026-0001'}}));
+  body:{given_name:{ar:'بمرسوم',en:'ByDecree'},family_name:{ar:'رئاسي',en:'Decreed'},gender:'M',birth_date:'1980-01-01',city_index:0,district_index:0,street:'1 A',phone:'+999 50 000 0002',reason:'naturalization',decree_number:'RD-2026-0001'}}));
 console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
 rres() { local v; v=$(echo "$royal" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res royal "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
-rres record       "compromised Royal Court reads a citizen's civil record" "no access rule leads from the Court to the register"
-rres decreerecord "compromised Royal Court reads a record with its own purpose (decree-check)" "the purpose only opens its own decree route"
-rres balance      "compromised Royal Court reads a citizen's bank balance" "no rule exists for it"
-rres salary       "compromised Royal Court reads a citizen's employment record" "no rule exists for it"
-rres consent      "compromised Royal Court asks a citizen for their data through Idhn" "the Court is not a data consumer"
-rres register     "compromised Royal Court registers a citizen itself, with a decree number" "only a registrar through Mithaq may register"
+rres record       "compromised Presidency reads a citizen's civil record" "no access rule leads from it to the register"
+rres decreerecord "compromised Presidency reads a record with its own purpose (decree-check)" "the purpose only opens its own decree route"
+rres balance      "compromised Presidency reads a citizen's bank balance" "no rule exists for it"
+rres salary       "compromised Presidency reads a citizen's employment record" "no rule exists for it"
+rres consent      "compromised Presidency asks a citizen for their data through Idhn" "it is not a data consumer"
+rres register     "compromised Presidency registers a citizen itself, with a decree number" "only a registrar through Mithaq may register"
 
-# --- a compromised Mithaq and the royal decrees ---
-# Mithaq is the only member that may bring a decree to the Court; what it must never do is issue one in
-# anybody else's name (the Court checks that the subject is the King himself).
+# --- a compromised Mithaq and the presidential decrees ---
+# Mithaq is the only member that may bring a decree to the Presidency; what it must never do is issue one
+# in anybody else's name (the Presidency checks that the subject is the President himself).
 mroyal=$($DC exec -T identity node --input-type=module -e "
 const { jisrCall } = await import('/app/packages/shared/src/jisr.ts');
 const r={};
@@ -295,6 +295,6 @@ await t('nosubject',()=>decree(undefined));
 await t('onbehalf',()=>decree('1111111111','employee:TEST-0001'));
 console.log(JSON.stringify(r));" 2>&1 | grep -o '{.*}' | tail -1)
 mres() { local v; v=$(echo "$mroyal" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4); res royal "$2" $(echo "${v:-none}" | grep -q '^ALLOWED' && echo OPEN || echo BLOCKED) "${3:-}: ${v:-no answer}"; }
-mres other     "compromised Mithaq issues a royal decree in another citizen's name" "the Court accepts only the King as the issuer"
-mres nosubject "compromised Mithaq issues a decree naming nobody" "the subject must be the King"
-mres onbehalf  "compromised Mithaq issues a decree as a staff member acting for the King" "only the King acting for himself"
+mres other     "compromised Mithaq issues a presidential decree in another citizen's name" "only the President is accepted as the issuer"
+mres nosubject "compromised Mithaq issues a decree naming nobody" "the subject must be the President"
+mres onbehalf  "compromised Mithaq issues a decree as a staff member acting for the President" "only the President acting for himself"

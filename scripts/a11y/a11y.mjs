@@ -334,7 +334,7 @@ await axe(page, 'one dealership’s showroom (ar)');
 await tabAudit(page, 'showroom');
 check('showroom: the cars are a table with a caption, and each Buy button names the car and the price',
   (await page.getByRole('table').count()) >= 1
-  && /شراء .+ بسعر .+تاج/.test((await page.getByRole('button', { name: /^شراء / }).first().getAttribute('aria-label')) ?? ''),
+  && /شراء .+ بسعر .+دينار سرابي/.test((await page.getByRole('button', { name: /^شراء / }).first().getAttribute('aria-label')) ?? ''),
   await page.getByRole('button', { name: /^شراء / }).first().getAttribute('aria-label'));
 check('showroom: the brand filter has a visible label', (await page.getByLabel('تصفية بالماركة').count()) === 1);
 const consoleBeforeDealer = consoleErrors.length;   // the two refusals below are answered 422 on purpose
@@ -361,7 +361,7 @@ check('bank account: the account, payment requests, the loan and the history are
   && (await page.getByRole('region', { name: 'التمويل الشخصي' }).count()) === 1
   && (await page.getByRole('region', { name: 'آخر الحركات' }).count()) === 1);
 check('bank account: the balance is shown as an amount with its currency in words',
-  /تاج/.test((await page.getByRole('region', { name: 'الحساب والرصيد' }).textContent()) ?? ''));
+  /دينار سرابي/.test((await page.getByRole('region', { name: 'الحساب والرصيد' }).textContent()) ?? ''));
 const loanApply = page.getByRole('button', { name: 'تقديم الطلب' });
 if (await loanApply.count()) {
   await page.locator('#bk-amount').fill('7');          // below the minimum: refused in the browser, nothing is sent
@@ -401,10 +401,10 @@ console.log('Lists in both languages (Intl.ListFormat, portal/src/lists.ts)');
   check('lists: the same brands are listed in both languages', lists.en.split(/,\s|\sand\s/).length === lists.ar.split(/\sو/).length, { en: lists.en, ar: lists.ar });
 }
 
-// ---------- The King: the Royal Treasury and the royal decrees ----------
-// Everything here is the King's OWN page: his account at the bank, and the decree form. The decree he
-// publishes carries the run tag, so scripts/test-cleanup.sh removes it afterwards.
-console.log('The King: the Royal Treasury (ar) and the royal decrees page (ar + en)');
+// ---------- The President: the Presidential Treasury and the presidential decrees ----------
+// Everything here is the President's OWN page: his account at the bank, and the decree form. The decree
+// he publishes carries the run tag, so scripts/test-cleanup.sh removes it afterwards.
+console.log('The President: the Presidential Treasury (ar) and the decrees page (ar + en)');
 {
   const ctx = await newCtx({ locale: 'ar' });
   const p = await ctx.newPage();
@@ -412,42 +412,42 @@ console.log('The King: the Royal Treasury (ar) and the royal decrees page (ar + 
   await p.getByLabel(/عبر تيليجرام/).fill(kcode);
   await p.getByRole('button', { name: 'تحقق وادخل' }).click();
   await p.waitForURL(/\/citizen$/);
-  check('the King signs in like any other citizen (password + one-time code)', (await p.locator('.session-name').textContent())?.includes('الملك'), await p.locator('.session-name').textContent());
+  check('the President signs in like any other citizen (password + one-time code)', (await p.locator('.session-name').textContent())?.includes('الرئيس'), await p.locator('.session-name').textContent());
 
   await p.goto(`${BASE}/citizen/banking`);
   await p.getByRole('heading', { level: 1, name: 'حسابي في بنك الواحة' }).waitFor();
   await p.waitForTimeout(800);
   const acct = (await p.getByRole('region', { name: 'الحساب والرصيد' }).textContent()) ?? '';
-  check('Royal Treasury: the balance reads "unlimited" and the total spent is shown instead of a figure',
-    acct.includes('الخزانة الملكية: غير محدودة') && acct.includes('إجمالي المدفوع'), acct.replace(/\s+/g, ' ').slice(0, 200));
-  await axe(p, 'the Royal Treasury (ar)');
-  await snapshot(p, '17-royal-treasury-ar');
+  check('Presidential Treasury: the balance reads "unlimited" and the total spent is shown instead of a figure',
+    acct.includes('الخزينة الرئاسية: غير محدودة') && acct.includes('إجمالي المدفوع'), acct.replace(/\s+/g, ' ').slice(0, 200));
+  await axe(p, 'the Presidential Treasury (ar)');
+  await snapshot(p, '17-presidential-treasury-ar');
 
-  // The decrees page: public, and with the King's own form at the top.
+  // The decrees page: public, and with the President's own form at the top.
   await p.goto(`${BASE}/decrees`);
-  await p.getByRole('heading', { level: 1, name: 'الأوامر الملكية' }).waitFor();
+  await p.getByRole('heading', { level: 1, name: 'المراسيم الرئاسية' }).waitFor();
   await p.waitForTimeout(500);
-  check('decrees: the King sees the form that issues a decree', (await p.getByRole('heading', { name: 'إصدار أمر ملكي' }).count()) === 1);
-  await axe(p, 'royal decrees with the issuing form (ar)');
-  await tabAudit(p, 'royal decrees (ar)');
+  check('decrees: the President sees the form that issues a decree', (await p.getByRole('heading', { name: 'إصدار مرسوم رئاسي' }).count()) === 1);
+  await axe(p, 'presidential decrees with the issuing form (ar)');
+  await tabAudit(p, 'presidential decrees (ar)');
   // Submit it empty: the error summary takes focus and links to the fields.
-  await p.getByRole('button', { name: 'توقيع الأمر ونشره' }).click();
+  await p.getByRole('button', { name: 'توقيع المرسوم ونشره' }).click();
   await p.locator('.error-summary').waitFor();
   await p.waitForTimeout(200);
   check('decrees: an empty decree shows an error summary, focused', await p.evaluate(() => document.activeElement?.classList.contains('error-summary')), await focusedInfo(p));
-  await axe(p, 'royal decrees, error summary (ar)');
-  await p.getByLabel(/^الموضوع \(بالعربية\)/).fill(`أمر تجربة ${RUN}`);
+  await axe(p, 'presidential decrees, error summary (ar)');
+  await p.getByLabel(/^الموضوع \(بالعربية\)/).fill(`مرسوم تجربة ${RUN}`);
   await p.getByLabel(/^الموضوع \(بالإنجليزية\)/).fill(`Test decree ${RUN}`);
-  await p.getByLabel(/^نص الأمر \(بالعربية\)/).fill(`نص الأمر الملكي ${RUN}`);
-  await p.getByLabel(/^نص الأمر \(بالإنجليزية\)/).fill(`The text of the royal decree ${RUN}`);
+  await p.getByLabel(/^نص المرسوم \(بالعربية\)/).fill(`نص المرسوم الرئاسي ${RUN}`);
+  await p.getByLabel(/^نص المرسوم \(بالإنجليزية\)/).fill(`The text of the presidential decree ${RUN}`);
   const issued = nextJson(p, '/api/identity/me/decrees');
-  await p.getByRole('button', { name: 'توقيع الأمر ونشره' }).click();
+  await p.getByRole('button', { name: 'توقيع المرسوم ونشره' }).click();
   const number = (await issued).decree?.number ?? '';
   await p.locator('.check-ok').first().waitFor();
   check('decrees: the decree is signed, published and announced with its number', /^RD-\d{4}-\d{4}$/.test(number) && ((await p.locator('.check-ok').first().textContent()) ?? '').includes(number), number);
   await p.waitForTimeout(600);
-  await axe(p, 'royal decrees after publishing (ar)');
-  await snapshot(p, '18-royal-decrees-ar');
+  await axe(p, 'presidential decrees after publishing (ar)');
+  await snapshot(p, '18-presidential-decrees-ar');
   await ctx.close();
 
   // Anyone, not signed in, can read the decree and check its signature — and see an altered one fail.
@@ -455,18 +455,18 @@ console.log('The King: the Royal Treasury (ar) and the royal decrees page (ar + 
   await anonCtx.addInitScript('try { localStorage.setItem("sarab.lang", "en"); } catch (e) {}');
   const a = await anonCtx.newPage();
   await a.goto(`${BASE}/decrees`);
-  await a.getByRole('heading', { level: 1, name: 'Royal decrees' }).waitFor();
+  await a.getByRole('heading', { level: 1, name: 'Presidential decrees' }).waitFor();
   await a.waitForTimeout(500);
   check('decrees: a visitor who is not signed in sees the decrees but no form to issue one',
-    (await a.getByRole('heading', { name: 'Issue a royal decree' }).count()) === 0 && (await a.locator('.card-list li.card').count()) >= 1);
-  await axe(a, 'royal decrees, not signed in (en)');
+    (await a.getByRole('heading', { name: 'Issue a presidential decree' }).count()) === 0 && (await a.locator('.card-list li.card').count()) >= 1);
+  await axe(a, 'presidential decrees, not signed in (en)');
   await a.getByRole('button', { name: `Show the signature of decree ${number}` }).click();
   await a.getByRole('button', { name: `Verify the signature of decree ${number}` }).waitFor();
   await a.getByRole('button', { name: `Verify the signature of decree ${number}` }).click();
   await a.locator('.check-ok').first().waitFor();
   check('decrees: anyone can verify the published signature in the browser',
-    /Valid: signed with the Royal Court/.test((await a.locator('.check-ok').first().textContent()) ?? ''), (await a.locator('.check-ok').first().textContent())?.slice(0, 160));
-  await axe(a, 'royal decrees, a verified signature (en)');
+    /Valid: signed with the Presidency/.test((await a.locator('.check-ok').first().textContent()) ?? ''), (await a.locator('.check-ok').first().textContent())?.slice(0, 160));
+  await axe(a, 'presidential decrees, a verified signature (en)');
   // Change one letter of the text and verify again: it must fail, and say so in the error style.
   const doc = a.getByLabel('The decree').last();
   await doc.fill(`${await doc.inputValue()} and one more thing`);
@@ -474,7 +474,7 @@ console.log('The King: the Royal Treasury (ar) and the royal decrees page (ar + 
   await a.locator('.field-error').first().waitFor();
   check('decrees: an altered decree fails verification in front of the reader',
     /does not match what was signed|was altered/i.test((await a.locator('.field-error').first().textContent()) ?? ''), (await a.locator('.field-error').first().textContent())?.slice(0, 160));
-  await axe(a, 'royal decrees, an altered decree (en)');
+  await axe(a, 'presidential decrees, an altered decree (en)');
   await anonCtx.close();
 }
 
@@ -755,7 +755,7 @@ check('a field with an error is aria-invalid and described by its message',
 await axe(page, 'civil registry form with errors (en)');
 // Fill it in through the accessible names (proves every control is labelled).
 const rtag = RUN;
-// "Citizen missing from the register": no royal decree is needed for it. Naturalisation by decree is
+// "Citizen missing from the register": no decree is needed for it. Naturalisation by decree is
 // covered end to end by the e2e suite (and the decree form itself is audited above).
 await page.getByRole('radio', { name: 'Citizen missing from the registry' }).check();
 await page.getByLabel(/^Reference number/).fill(`REF-${rtag}`);
@@ -984,7 +984,7 @@ await page.getByLabel(/^Monthly salary/).fill('15000');
 await page.getByLabel(/^Start date/).fill('2023-04-01');
 await page.getByRole('button', { name: 'Add a job' }).click();
 await page.locator('#jobs-h + .check-ok').waitFor();
-check('labor: the job is added and the current situation shows the employer and the salary as income', /Brennmark Telecom Company/.test((await page.locator('#current-h ~ dl').textContent()) ?? '') && /15,000 Crowns/.test((await page.locator('#current-h ~ dl').textContent()) ?? ''));
+check('labor: the job is added and the current situation shows the employer and the salary as income', /Sarab Telecom Company/.test((await page.locator('#current-h ~ dl').textContent()) ?? '') && /15,000 SRD/.test((await page.locator('#current-h ~ dl').textContent()) ?? ''));
 await axe(page, 'manage labor (en)');
 
 // Property: register a vehicle; transfer form takes focus

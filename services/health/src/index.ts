@@ -32,11 +32,11 @@ if (n === 0) {
   });
 }
 
-// The King joined the population with the kingdom: his summary is added to an existing database too.
+// The President is part of the seeded population: his summary is added to an existing database too.
 {
-  const king = personById(ROYAL_ID);
-  if (king && !(await db.query('SELECT 1 FROM health_records WHERE national_id = $1', [ROYAL_ID])).rowCount) {
-    const h = healthFor(king);
+  const president = personById(ROYAL_ID);
+  if (president && !(await db.query('SELECT 1 FROM health_records WHERE national_id = $1', [ROYAL_ID])).rowCount) {
+    const h = healthFor(president);
     await tx(db, async (c) => {
       await c.query(
         'INSERT INTO health_records (national_id, blood_type, allergies, chronic_conditions, primary_clinic, organ_donor) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (national_id) DO NOTHING',

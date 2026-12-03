@@ -468,34 +468,34 @@ console.log('\n9. Buying a car and paying for it');
     { declined: declined.data?.payment?.status, revoked: revoked.status }, 'low');
 }
 
-console.log('\n10. The King, the Royal Treasury and the royal decrees');
+console.log('\n10. The President, the Presidential Treasury and presidential decrees');
 {
-  const KING = '1111111111';
+  const PRES = '1111111111';
   const K = new Client();
-  const kIn = (await K.login(KING, DEMO)).status;
+  const kIn = (await K.login(PRES, DEMO)).status;
   // A staff client with every permission (the automated-test admin account, TEST-0001): what an
   // administrator could try is tried here.
   const ADMIN = new Client();
   const adminIn = (await ADMIN.login('test', process.env.TEST_STAFF_PASSWORD ?? '')).status;
   R('royal', 'setup: an administrator session for the attacks below', adminIn === 200, { status: adminIn }, 'low');
-  R('royal', 'setup: the King signs in (password + one-time code, never a password alone)', kIn === 200, { status: kIn }, 'low');
+  R('royal', 'setup: the President signs in (password + one-time code, never a password alone)', kIn === 200, { status: kIn }, 'low');
 
-  // 10.1 the royal ID itself
-  const badPw = await anon.req('/api/identity/auth/password', { body: { username: KING, password: 'Royal-2026' } });
-  R('royal', 'guess the King’s password', badPw.status === 401, badPw.data?.error, 'critical');
-  const chooseId = await A.req('/api/identity/registry/persons', { body: { national_id: KING, given_name: { ar: 'م', en: 'M' }, family_name: { ar: 'م', en: 'M' }, gender: 'M', birth_date: '1980-01-01', city_index: 0, district_index: 0, street: '1 A', phone: '+999 50 000 0000', reason: 'missing-record' } });
-  R('royal', 'register a person with the royal national ID (choose your own ID)', chooseId.status >= 400, chooseId.data?.error ?? chooseId.status, 'critical');
-  const royalCode = await ADMIN.req(`/api/identity/registry/persons/${KING}/activation-code`, { method: 'POST', body: {} });
-  R('royal', 'the administrator issues an activation code for the King (and sets his password)', royalCode.status >= 400, royalCode.data?.error ?? royalCode.status, 'critical');
+  // 10.1 that national ID itself
+  const badPw = await anon.req('/api/identity/auth/password', { body: { username: PRES, password: 'Sarab-President-2026' } });
+  R('royal', 'guess the President’s password', badPw.status === 401, badPw.data?.error, 'critical');
+  const chooseId = await A.req('/api/identity/registry/persons', { body: { national_id: PRES, given_name: { ar: 'م', en: 'M' }, family_name: { ar: 'م', en: 'M' }, gender: 'M', birth_date: '1980-01-01', city_index: 0, district_index: 0, street: '1 A', phone: '+999 50 000 0000', reason: 'missing-record' } });
+  R('royal', 'register a person with the President’s national ID (choose your own ID)', chooseId.status >= 400, chooseId.data?.error ?? chooseId.status, 'critical');
+  const royalCode = await ADMIN.req(`/api/identity/registry/persons/${PRES}/activation-code`, { method: 'POST', body: {} });
+  R('royal', 'the administrator issues an activation code for the President (and sets his password)', royalCode.status >= 400, royalCode.data?.error ?? royalCode.status, 'critical');
 
-  // 10.2 the Royal Treasury is his account, and nobody else's
+  // 10.2 the Presidential Treasury is his account, and nobody else's
   const mine = (await A.req('/api/identity/me/banking')).data?.account;
   R('royal', 'an ordinary citizen’s account is unlimited too', mine?.unlimited !== true, { unlimited: mine?.unlimited }, 'critical');
-  const asKing = (await K.req('/api/identity/me/banking')).data?.account;
-  R('royal', 'setup: the Royal Treasury is unlimited for him', asKing?.unlimited === true, { unlimited: asKing?.unlimited }, 'low');
+  const asPres = (await K.req('/api/identity/me/banking')).data?.account;
+  R('royal', 'setup: the Presidential Treasury is unlimited for him', asPres?.unlimited === true, { unlimited: asPres?.unlimited }, 'low');
   const victimBalance = async () => (await V.req('/api/identity/me/banking')).data?.account?.balance;
   const vBefore = await victimBalance();
-  // A real pending payment request for the VICTIM: the King must not be able to answer it.
+  // A real pending payment request for the VICTIM: the President must not be able to answer it.
   const showroom = (await V.req('/api/dealer-nakheel/showroom')).data;
   const car = [...(showroom?.cars ?? [])].sort((a, b) => b.price - a.price)[0];
   const start = await V.req('/api/dealer-nakheel/purchases', { body: { sku: car?.sku } });
@@ -503,16 +503,16 @@ console.log('\n10. The King, the Royal Treasury and the royal decrees');
   const consent = (await V.req(`/api/consent/requests/${reqId}/approve`, { method: 'POST', body: {} })).data;
   const done = await V.req('/api/dealer-nakheel/purchases/complete', { body: { request_id: reqId, consent_id: consent?.consent_id } });
   const payId = done.data?.payment?.payment_id;
-  const kingPays = await K.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/approve`, { body: {} });
-  R('royal', 'the King approves a payment from ANOTHER citizen’s account', kingPays.status === 404 || kingPays.status === 403, kingPays.data?.error ?? kingPays.status, 'critical');
-  const kingDeclines = await K.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/decline`, { body: {} });
-  R('royal', 'the King answers another citizen’s payment request at all', kingDeclines.status >= 400, kingDeclines.data?.error ?? kingDeclines.status, 'high');
+  const presPays = await K.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/approve`, { body: {} });
+  R('royal', 'the President approves a payment from ANOTHER citizen’s account', presPays.status === 404 || presPays.status === 403, presPays.data?.error ?? presPays.status, 'critical');
+  const presDeclines = await K.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/decline`, { body: {} });
+  R('royal', 'the President answers another citizen’s payment request at all', presDeclines.status >= 400, presDeclines.data?.error ?? presDeclines.status, 'high');
   await V.req(`/api/identity/me/payments/${encodeURIComponent(payId ?? 'x')}/decline`, { body: {} });
   if (consent?.consent_id) await V.req(`/api/consent/consents/${consent.consent_id}/revoke`, { method: 'POST', body: {} });
   R('royal', 'clean-up: nothing moved in the victim’s account', (await victimBalance()) === vBefore, { before: vBefore }, 'low');
 
-  // 10.3 the King is not an admin
-  const kingReads = await Promise.all([
+  // 10.3 the President is not an admin
+  const presReads = await Promise.all([
     K.req(`/api/identity/records/persons/${saleh}`),
     K.req('/api/identity/counter/sessions', { body: { national_id: saleh } }),
     K.req('/api/jisr/audit?limit=5'),
@@ -520,21 +520,21 @@ console.log('\n10. The King, the Royal Treasury and the royal decrees');
     K.req('/api/identity/staff/me'),
     K.req('/api/identity/registry/persons', { body: { given_name: { ar: 'م', en: 'M' }, family_name: { ar: 'م', en: 'M' }, gender: 'M', birth_date: '1980-01-01', city_index: 0, district_index: 0, street: '1 A', phone: '+999 50 000 0000', reason: 'missing-record' } }),
   ]);
-  R('royal', 'the King reads another citizen’s record, the audit log, every session, or registers people',
-    kingReads.every((r) => r.status >= 400), kingReads.map((r) => r.status), 'critical');
+  R('royal', 'the President reads another citizen’s record, the audit log, every session, or registers people',
+    presReads.every((r) => r.status >= 400), presReads.map((r) => r.status), 'critical');
 
   // 10.4 the decree key, and forged decrees
   const pub = (await anon.req('/api/royal/key')).data;
-  R('royal', 'the Royal Court’s PRIVATE key is served anywhere', !!pub?.public_jwk && !('d' in (pub.public_jwk ?? {})), Object.keys(pub?.public_jwk ?? {}).join(), 'critical');
+  R('royal', 'the Presidency’s PRIVATE key is served anywhere', !!pub?.public_jwk && !('d' in (pub.public_jwk ?? {})), Object.keys(pub?.public_jwk ?? {}).join(), 'critical');
   // Tagged like every other thing the suites create, so scripts/test-cleanup.sh removes it afterwards
   // (make redteam ends with `test-cleanup.sh run qa000000`).
-  const decree = await K.req('/api/identity/me/decrees', { body: { title: { ar: 'أمر فحص qa000000', en: 'Red-team decree qa000000' }, body: { ar: 'نص qa000000', en: 'Text qa000000' } } });
+  const decree = await K.req('/api/identity/me/decrees', { body: { title: { ar: 'مرسوم فحص qa000000', en: 'Red-team decree qa000000' }, body: { ar: 'نص qa000000', en: 'Text qa000000' } } });
   const d = decree.data?.decree;
-  R('royal', 'setup: the King publishes a decree to attack', !!d?.signature, d?.number, 'low');
+  R('royal', 'setup: the President publishes a decree to attack', !!d?.signature, d?.number, 'low');
   const citizenDecree = await A.req('/api/identity/me/decrees', { body: { title: { ar: 'أ', en: 'A' }, body: { ar: 'ن', en: 'T' } } });
-  R('royal', 'an ordinary citizen issues a royal decree', citizenDecree.status === 403, citizenDecree.data?.error, 'critical');
+  R('royal', 'an ordinary citizen issues a presidential decree', citizenDecree.status === 403, citizenDecree.data?.error, 'critical');
   const adminDecree = await ADMIN.req('/api/identity/me/decrees', { body: { title: { ar: 'أ', en: 'A' }, body: { ar: 'ن', en: 'T' } } });
-  R('royal', 'the administrator issues a royal decree', adminDecree.status >= 400, adminDecree.data?.error ?? adminDecree.status, 'critical');
+  R('royal', 'the administrator issues a presidential decree', adminDecree.status >= 400, adminDecree.data?.error ?? adminDecree.status, 'critical');
   R('royal', 'a decree can be published without a session', (await anon.req('/api/identity/me/decrees', { body: { title: { ar: 'أ', en: 'A' }, body: { ar: 'ن', en: 'T' } } })).status === 401, '', 'critical');
   for (const p of ['/x/decrees', `/x/decrees/${d?.number ?? 'RD-2026-0001'}`]) {
     R('royal', `exchange route ${p} is exposed through the gateway`, (await anon.req(p, { body: {} })).status === 404, '', 'high');
@@ -552,9 +552,9 @@ console.log('\n10. The King, the Royal Treasury and the royal decrees');
   }
 
   // 10.5 naturalisation needs a real decree
-  const natBody = (o = {}) => ({ given_name: { ar: 'دخيل', en: 'Intruder' }, family_name: { ar: 'بلا أمر', en: 'NoDecree' }, gender: 'M', birth_date: '1985-06-06', city_index: 0, district_index: 0, street: '2 B', phone: '+999 50 000 0001', reason: 'naturalization', ...o });
+  const natBody = (o = {}) => ({ given_name: { ar: 'دخيل', en: 'Intruder' }, family_name: { ar: 'بلا مرسوم', en: 'NoDecree' }, gender: 'M', birth_date: '1985-06-06', city_index: 0, district_index: 0, street: '2 B', phone: '+999 50 000 0001', reason: 'naturalization', ...o });
   const noDecree = await ADMIN.req('/api/identity/registry/persons', { body: natBody() });
-  R('royal', 'naturalisation without any royal decree', noDecree.status === 422 && JSON.stringify(noDecree.data).includes('decree_required'), noDecree.data?.details ?? noDecree.status, 'critical');
+  R('royal', 'naturalisation without any presidential decree', noDecree.status === 422 && JSON.stringify(noDecree.data).includes('decree_required'), noDecree.data?.details ?? noDecree.status, 'critical');
   const madeUp = await ADMIN.req('/api/identity/registry/persons', { body: natBody({ decree_number: 'RD-2026-9999' }) });
   R('royal', 'naturalisation with a made-up decree number', madeUp.status === 422, madeUp.data?.details ?? madeUp.status, 'critical');
   const wrongPerson = await ADMIN.req('/api/identity/registry/persons', { body: natBody({ decree_number: d?.number ?? 'RD-2026-0001' }) });

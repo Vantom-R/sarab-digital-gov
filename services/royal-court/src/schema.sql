@@ -1,5 +1,6 @@
--- Royal Court — the royal decrees, and nothing else.
--- It holds no person's record: the only data here is what the King published himself.
+-- The Presidency — the presidential decrees, and nothing else. (The service id stays royal-court: an
+-- internal code name, like "sarab" itself.)
+-- It holds no person's record: the only data here is what the President published himself.
 CREATE TABLE IF NOT EXISTS decrees (
   number           text PRIMARY KEY,                -- RD-<year>-<4 digits>
   kind             text NOT NULL CHECK (kind IN ('general','naturalisation')),
@@ -12,7 +13,7 @@ CREATE TABLE IF NOT EXISTS decrees (
   lang             text CHECK (lang IN ('ar','en')),
   document         text NOT NULL,                   -- the exact text that was signed
   document_sha256  text NOT NULL,
-  signature        text NOT NULL,                   -- JWS by the Royal Court's key (typ sarab-royal-decree+jwt)
+  signature        text NOT NULL,                   -- JWS by the Presidency's key (typ sarab-royal-decree+jwt)
   signed_kid       text NOT NULL,
   jisr_request_id  text NOT NULL,
   published_at     timestamptz NOT NULL DEFAULT now()

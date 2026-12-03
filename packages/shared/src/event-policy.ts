@@ -60,8 +60,8 @@ export const EVENT_TYPES: Record<string, EventType> = {
   'bank.loan.declined': { publisher: 'bank-alwaha', label: { ar: 'رفض البنك طلب تمويل', en: 'The bank declined a loan application' } },
   'bank.loan.disbursed': { publisher: 'bank-alwaha', label: { ar: 'أُودع مبلغ التمويل في الحساب', en: 'A loan was paid into the account' } },
   'health.record.updated': { publisher: 'health', label: { ar: 'حُدّث الملف الصحي', en: 'A health record was updated' } },
-  // A royal decree. Published by the Royal Court — the only member that holds the key that signs one.
-  'royal.decree.published': { publisher: 'royal-court', label: { ar: 'صدر أمر ملكي', en: 'A royal decree was issued' } },
+  // A presidential decree. Published by the Presidency — the only member that holds the key that signs one.
+  'royal.decree.published': { publisher: 'royal-court', label: { ar: 'صدر مرسوم رئاسي', en: 'A presidential decree was issued' } },
   // Naming a newborn: the hospital reports the birth, the parents choose and confirm the name, then the
   // Civil Registry registers the child (registry.person.born).
   'registry.birth.awaiting_name': { publisher: 'civil-registry', label: { ar: 'السجل المدني بانتظار اسم المولود', en: 'The Civil Registry is waiting for the baby’s name' } },

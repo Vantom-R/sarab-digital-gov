@@ -1,11 +1,14 @@
-// The Royal Court — it signs and publishes royal decrees, and does nothing else.
+// The Presidency — it signs and publishes presidential decrees, and does nothing else.
+//
+// Its member id, routes and JWT typ say "royal": that is this part's internal code name (like "sarab"
+// itself), unchanged because existing signatures, sessions and Jisr rules depend on it.
 //
 // What this member can and cannot do:
-//   * it holds the key that signs a decree. The King writes the decree in Mithaq, which sends it here
-//     through Jisr (purpose royal-decree, on behalf of the King himself). No other member, and no
-//     staff account, can reach this route: there is exactly one Jisr rule that leads to it;
+//   * it holds the key that signs a decree. The President writes the decree in Mithaq, which sends it
+//     here through Jisr (purpose royal-decree, on behalf of the President himself). No other member,
+//     and no staff account, can reach this route: there is exactly one Jisr rule that leads to it;
 //   * it publishes every decree openly, with its signature, so ANYONE can check it: /api/royal/decrees
-//     lists them, /api/royal/key hands out the Court's public key, and /api/royal/verify checks a
+//     lists them, /api/royal/key hands out the Presidency's public key, and /api/royal/verify checks a
 //     signature that was pasted in — so an altered text fails in front of the reader;
 //   * the Civil Registry asks it for one decree (purpose decree-check) before issuing a national ID for
 //     the reason "naturalisation";
@@ -19,7 +22,7 @@ import { loadOwnKey, memberPublicKey, sha256hex } from '#shared/crypto.ts';
 import { initEvents, emitEvent, startOutboxPump } from '#shared/events.ts';
 import { asLang } from '#shared/lang.ts';
 import { COUNTRY, type Bilingual } from '#shared/catalog.ts';
-import { DECREE_KINDS, ROYAL_ID, decreeNumber, kingName, type DecreeKind } from '#shared/royal.ts';
+import { DECREE_KINDS, ROYAL_ID, decreeNumber, presidentName, type DecreeKind } from '#shared/royal.ts';
 
 const ME = 'royal-court';
 const DECREE_TYP = 'sarab-royal-decree+jwt';
@@ -31,8 +34,8 @@ const own = await loadOwnKey();
 
 const app = await createService({
   prefix: 'royal',
-  title: 'Royal Court',
-  description: 'Publishes the royal decrees the King signs with the Royal Court’s key. Every decree is public, with its signature; anyone can verify one here or with the Court’s public key. The Court holds no citizen data.',
+  title: 'Presidency',
+  description: 'Publishes the presidential decrees the President signs with the Presidency’s key. Every decree is public, with its signature; anyone can verify one here or with the Presidency’s public key. The Presidency holds no citizen data.',
 });
 await installJisrGuard(app);
 
@@ -55,20 +58,20 @@ const view = (r: any) => ({
   signed_by: ME, signed_kid: r.signed_kid, published_at: r.published_at,
 });
 
-/** The exact text that is signed and published. The King's name comes from the register of persons. */
-function decreeText(x: { number: string; kind: DecreeKind; title: Bilingual; body: Bilingual; subjectName: Bilingual | null; king: Bilingual; date: string }): string {
+/** The exact text that is signed and published. The President's name comes from the register of persons. */
+function decreeText(x: { number: string; kind: DecreeKind; title: Bilingual; body: Bilingual; subjectName: Bilingual | null; president: Bilingual; date: string }): string {
   const lines = [
-    `أمر ملكي — ${COUNTRY.ar}`,
-    `رقم الأمر: ${x.number}`,
+    `مرسوم رئاسي — ${COUNTRY.ar}`,
+    `رقم المرسوم: ${x.number}`,
     `الموضوع: ${x.title.ar}`,
     ...(x.subjectName ? [`بشأن: ${x.subjectName.ar}`] : []),
     `التاريخ: ${x.date}`,
     '',
     x.body.ar,
     '',
-    `${x.king.ar} — الديوان الملكي`,
+    `${x.president.ar} — رئاسة الجمهورية`,
     '—',
-    `Royal decree — ${COUNTRY.en}`,
+    `Presidential decree — ${COUNTRY.en}`,
     `Decree no.: ${x.number}`,
     `Subject: ${x.title.en}`,
     ...(x.subjectName ? [`Concerning: ${x.subjectName.en}`] : []),
@@ -76,17 +79,17 @@ function decreeText(x: { number: string; kind: DecreeKind; title: Bilingual; bod
     '',
     x.body.en,
     '',
-    `${x.king.en} — Royal Court`,
+    `${x.president.en} — Presidency`,
   ];
   return lines.join('\n');
 }
 
-// ---------------- The King publishes a decree (through Mithaq, through Jisr) ----------------
+// ---------------- The President publishes a decree (through Mithaq, through Jisr) ----------------
 
 app.post('/x/decrees', {
   schema: {
     tags: ['exchange (via Jisr only)'], security: [{ jisr: [] }],
-    summary: 'The King issues a royal decree: the Royal Court signs it with its own key and publishes it',
+    summary: 'The President issues a presidential decree: the Presidency signs it with its own key and publishes it',
     body: {
       type: 'object', additionalProperties: false, required: ['title', 'body'],
       properties: {
@@ -102,14 +105,14 @@ app.post('/x/decrees', {
   const ctx = requireJisr(req);
   const b = req.body as { kind?: DecreeKind; title: Bilingual; body: Bilingual; subject_name?: Bilingual };
   const kind: DecreeKind = b.kind ?? 'general';
-  // Only the King, only himself, only through Mithaq. (Jisr has already checked the rule and the
-  // purpose; this is the Court's own check, and it is the one that names the King.)
-  if (ctx.client !== 'mithaq') throw httpError(403, 'mithaq_only', 'Only Mithaq may bring a decree to the Royal Court');
+  // Only the President, only himself, only through Mithaq. (Jisr has already checked the rule and the
+  // purpose; this is the Presidency's own check, and it is the one that names the President.)
+  if (ctx.client !== 'mithaq') throw httpError(403, 'mithaq_only', 'Only Mithaq may bring a decree to the Presidency');
   if (ctx.purpose !== 'royal-decree') throw httpError(403, 'wrong_purpose', 'A decree is issued with purpose royal-decree');
-  if (ctx.onBehalfOf !== 'self' || ctx.subject !== ROYAL_ID) throw httpError(403, 'king_only', 'Only the King can issue a royal decree');
+  if (ctx.onBehalfOf !== 'self' || ctx.subject !== ROYAL_ID) throw httpError(403, 'president_only', 'Only the President can issue a presidential decree');
   if (kind === 'naturalisation' && !b.subject_name) throw httpError(422, 'subject_name_required', 'A naturalisation decree must name the person it is for');
 
-  const king = kingName();
+  const president = presidentName();
   const date = new Date().toISOString().slice(0, 10);
   const year = Number(date.slice(0, 4));
   const out = await tx(db, async (c) => {
@@ -117,7 +120,7 @@ app.post('/x/decrees', {
       `INSERT INTO decree_numbers (year, last) VALUES ($1, 1)
        ON CONFLICT (year) DO UPDATE SET last = decree_numbers.last + 1 RETURNING last`, [year]);
     const number = decreeNumber(year, Number(seq.last));
-    const document = decreeText({ number, kind, title: b.title, body: b.body, subjectName: b.subject_name ?? null, king, date });
+    const document = decreeText({ number, kind, title: b.title, body: b.body, subjectName: b.subject_name ?? null, president, date });
     const hash = sha256hex(document);
     const signature = await new SignJWT({
       number, kind, title: b.title, body: b.body, subject_name: b.subject_name ?? null,
@@ -154,7 +157,7 @@ app.get('/x/decrees/:number', {
   const { number } = req.params as { number: string };
   if (ctx.purpose !== 'decree-check') throw httpError(403, 'wrong_purpose', 'This route serves a decree check');
   const r = (await db.query('SELECT * FROM decrees WHERE number = $1', [number])).rows[0];
-  if (!r) throw httpError(404, 'not_found', 'There is no royal decree with that number');
+  if (!r) throw httpError(404, 'not_found', 'There is no presidential decree with that number');
   return { decree: view(r) };
 });
 
@@ -162,7 +165,7 @@ app.get('/x/decrees/:number', {
 
 app.get('/api/royal/decrees', {
   schema: {
-    tags: ['royal decrees'], summary: 'Every royal decree, newest first, each with the signature it can be verified by',
+    tags: ['presidential decrees'], summary: 'Every presidential decree, newest first, each with the signature it can be verified by',
     response: { 200: { type: 'object', properties: { decrees: { type: 'array', items: DECREE_SCHEMA }, key: { type: 'object', additionalProperties: true } } } },
   },
 }, async () => {
@@ -172,27 +175,27 @@ app.get('/api/royal/decrees', {
 
 app.get('/api/royal/decrees/:number', {
   schema: {
-    tags: ['royal decrees'], summary: 'One royal decree',
+    tags: ['presidential decrees'], summary: 'One presidential decree',
     params: { type: 'object', required: ['number'], properties: { number: { type: 'string', maxLength: 20 } } },
     response: { 200: { type: 'object', properties: { decree: DECREE_SCHEMA } }, 404: S.error },
   },
 }, async (req) => {
   const { number } = req.params as { number: string };
   const r = (await db.query('SELECT * FROM decrees WHERE number = $1', [number])).rows[0];
-  if (!r) throw httpError(404, 'not_found', 'There is no royal decree with that number');
+  if (!r) throw httpError(404, 'not_found', 'There is no presidential decree with that number');
   return { decree: view(r) };
 });
 
 app.get('/api/royal/key', {
   schema: {
-    tags: ['royal decrees'], summary: 'The Royal Court’s public signing key, so anyone can verify a decree themselves',
+    tags: ['presidential decrees'], summary: 'The Presidency’s public signing key, so anyone can verify a decree themselves',
     response: { 200: { type: 'object', properties: { member: { type: 'string' }, kid: { type: 'string' }, alg: { type: 'string' }, typ: { type: 'string' }, public_jwk: { type: 'object', additionalProperties: true } } } },
   },
 }, async () => ({ member: ME, kid: own.kid, alg: 'EdDSA', typ: DECREE_TYP, public_jwk: own.publicJwk }));
 
 app.post('/api/royal/verify', {
   schema: {
-    tags: ['royal decrees'],
+    tags: ['presidential decrees'],
     summary: 'Check a decree signature (paste one in: a forged or altered decree fails here, in front of the reader)',
     body: { type: 'object', additionalProperties: false, required: ['signature'], properties: { signature: { type: 'string', maxLength: 20_000 }, document: { type: 'string', maxLength: 20_000 } } },
     response: {

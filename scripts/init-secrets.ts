@@ -61,8 +61,11 @@ ensure('PUBLIC_ORIGIN', () => `http://localhost:${env.get('GATEWAY_PORT')}`);
 ensure('RP_ID', () => 'localhost');
 ensure('MASTER_KEY', () => randomBytes(32).toString('base64'));
 for (const db of ['IDENTITY', 'REGISTRY', 'JISR', 'CONSENT', 'BANK', 'EDUCATION', 'HEALTH', 'LABOR', 'PROPERTY', 'ROYAL']) ensure(`${db}_DB_PASSWORD`, pw);
-// The King's display name is never hard-coded in a service: it is read from here ("ar|en").
-ensure('KING_NAME', () => 'الملك|The King');
+// The President's display name is never hard-coded in a service: it is read from here ("ar|en").
+// KING_NAME was the previous name of this setting: an existing value is carried over, so a name somebody
+// chose is not lost by the rename.
+if (env.get('KING_NAME') && !env.get('PRESIDENT_NAME')) { env.set('PRESIDENT_NAME', env.get('KING_NAME')!); env.delete('KING_NAME'); }
+ensure('PRESIDENT_NAME', () => 'الرئيس|The President');
 // One database per car dealership (packages/shared/src/dealers.ts), each with its own password.
 for (const d of DEALERS) ensure(`${d.id.toUpperCase().replace(/-/g, '_')}_DB_PASSWORD`, pw);
 // DEMO_MODE=true (local use, the default here): the sign-in page lists the demo citizens and their shared

@@ -2,7 +2,7 @@
   "name": "sarab-digital-gov",
   "private": true,
   "version": "0.1.0",
-  "description": "Kingdom of Brennmark — a fictional, fully digital government prototype (backend services; \"sarab\" is the internal code name)",
+  "description": "Republic of Sarab — a fictional, fully digital government prototype (backend services)",
   "type": "module",
   "engines": {
     "node": ">=24"

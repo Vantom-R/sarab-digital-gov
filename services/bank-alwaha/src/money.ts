@@ -57,9 +57,9 @@ const LOAN_LIMIT: Record<IncomeBracketCode, number> = { none: 0, under_5k: 25_00
 
 /**
  * The limits that stop a citizen holding two loans at once are partial unique indexes. They are a
- * protection for a customer of this bank, not a rule of the kingdom, and they do not apply to the King's
- * own affairs — so the indexes are rebuilt here to exclude the one royal ID (royal.ts). Everyone else is
- * still held to one offer and one running loan at a time, by the database itself.
+ * protection for a customer of this bank, not a rule of the republic, and they do not apply to the
+ * President's own affairs — so the indexes are rebuilt here to exclude that one ID (royal.ts). Everyone
+ * else is still held to one offer and one running loan at a time, by the database itself.
  */
 async function royalLoanExemption(db: Db): Promise<void> {
   if (!/^\d{10}$/.test(ROYAL_ID)) throw new Error('ROYAL_ID must be ten digits');
@@ -126,7 +126,7 @@ export async function seedAccounts(db: Db): Promise<void> {
 
 const accountView = (a: any) => ({
   account_number: a.account_number, holder_name: a.holder_name, balance: Number(a.balance), currency: a.currency, opened_at: a.opened_at,
-  // The Royal Treasury: no balance to show, and a running total of what it has paid out.
+  // The Presidential Treasury: no balance to show, and a running total of what it has paid out.
   unlimited: a.unlimited === true, total_spent: Number(a.total_spent ?? 0),
 });
 const txView = (t: any) => ({
@@ -266,7 +266,7 @@ function loanText(x: { id: string; borrower: string; amount: number; term: numbe
     `إجمالي المبلغ المستحق: ${amountText(x.total, 'ar')} (نسبة ${RATE_PERCENT}% سنويًا)`,
     `التاريخ: ${x.date}`,
     x.royal
-      ? 'بُني القرار على الخزانة الملكية: لم يطلب البنك أي إثبات عمل أو دخل.'
+      ? 'بُني القرار على الخزينة الرئاسية: لم يطلب البنك أي إثبات عمل أو دخل.'
       : 'بُني القرار على إثباتات فقط: "على رأس العمل: نعم" وفئة الدخل، موقَّعتين من وزارة العمل. لم يطّلع البنك على راتبك الفعلي.',
     'بتوقيعي على هذا النص بمفتاحي الشخصي أقبل التمويل بشروطه، ويُودع المبلغ في حسابي فورًا.',
     '—',
@@ -279,7 +279,7 @@ function loanText(x: { id: string; borrower: string; amount: number; term: numbe
     `Total payable: ${amountText(x.total, 'en')} (${RATE_PERCENT}% a year)`,
     `Date: ${x.date}`,
     x.royal
-      ? 'The decision rests on the Royal Treasury: the bank asked for no employment or income proof.'
+      ? 'The decision rests on the Presidential Treasury: the bank asked for no employment or income proof.'
       : 'The decision used proofs only: "employed: yes" and an income bracket, both signed by the Ministry of Labor. The bank never saw your actual salary.',
     'By signing this exact text with my personal key I accept the loan on these terms; the amount is paid into my account at once.',
   ].join('\n');
@@ -336,7 +336,7 @@ async function isAdult(id: string): Promise<boolean> {
 /**
  * Debits one account and credits another inside one transaction. Never lets a balance go below zero.
  *
- * The Royal Treasury is the one account with nothing to run down: it is not debited, the amount is
+ * The Presidential Treasury is the one account with nothing to run down: it is not debited, the amount is
  * added to its running total spent instead, and the movement is written to the history like any other.
  */
 async function transfer(c: PoolClient, x: { from: string; to: string; amount: number; kind: string; reference: string; out: Bilingual; in: Bilingual; fromParty: Bilingual; toParty: Bilingual }): Promise<void> {
@@ -400,7 +400,7 @@ export function registerMoney(app: FastifyInstance, db: Db): void {
       transactions: txs.map(txView),
       payment_requests: pays.map(paymentView),
       loans: loans.map(loanView),
-      // What this person could ask for at most. No bracket limit applies to the King's own affairs.
+      // What this person could ask for at most. No bracket limit applies to the President's own affairs.
       loan_terms: { terms: TERMS, rate_percent: RATE_PERCENT, min_amount: MIN_LOAN, max_amount: isRoyal(id) ? MAX_AMOUNT : LOAN_LIMIT.over_20k },
     };
   });
@@ -502,7 +502,7 @@ export function registerMoney(app: FastifyInstance, db: Db): void {
       const r = await pending(c, id, person);
       const acct = await accountOf(c, person, true);
       const amount = Number(r.amount);
-      // The Royal Treasury always has the money; every other account must actually hold it.
+      // The Presidential Treasury always has the money; every other account must actually hold it.
       if (!acct.unlimited && Number(acct.balance) < amount) {
         const { rows: [refused] } = await c.query(
           "UPDATE payment_requests SET status = 'refused', reason = 'insufficient_funds', decided_at = now() WHERE id = $1 AND status = 'pending' RETURNING *", [id]);
@@ -573,7 +573,7 @@ export function registerMoney(app: FastifyInstance, db: Db): void {
       body: {
         type: 'object', additionalProperties: false, required: ['amount', 'term_months'],
         // Anything above the applicant's own limit is DECLINED with a reason ("over_limit"), not
-        // rejected as invalid input — and the King has no bracket limit at all.
+        // rejected as invalid input — and the President has no bracket limit at all.
         properties: { amount: { type: 'integer', minimum: MIN_LOAN, maximum: MAX_AMOUNT }, term_months: { type: 'integer', enum: TERMS } },
       },
       response: { 201: { type: 'object', properties: { loan: LOAN_SCHEMA } }, 409: S.error, 422: S.error },
@@ -587,8 +587,8 @@ export function registerMoney(app: FastifyInstance, db: Db): void {
     // A minor cannot borrow, whatever else is true: a signed "over 18" proof decides it first of all.
     const adult = await isAdult(person);
     const acct = (await db.query("SELECT * FROM accounts WHERE national_id = $1 AND holder_kind = 'citizen'", [person])).rows[0] ?? { account_number: null };
-    // "One loan at a time" protects a customer from themselves; it is not a rule the King is held to
-    // for his own affairs (the database indexes exempt the royal ID too — royalLoanExemption above).
+    // "One loan at a time" protects a customer from themselves; it is not a rule the President is held
+    // to for his own affairs (the database indexes exempt that one ID too — royalLoanExemption above).
     const royal = isRoyal(person);
     if (!royal && (await db.query("SELECT 1 FROM loans WHERE national_id = $1 AND status IN ('offered','active')", [person])).rowCount) {
       throw httpError(409, 'loan_in_progress', 'You already have a loan offer waiting, or a running loan');
@@ -616,8 +616,8 @@ export function registerMoney(app: FastifyInstance, db: Db): void {
     if (!adult) return refuse('under_18', null, null, null);
     // The money has to go somewhere: without an account here, there is nothing to pay it into.
     if (!acct.account_number) return refuse('no_account', null, null, null);
-    // The King's own affairs: no income proof is asked for and no bracket limit applies. The bank is
-    // lending against the Royal Treasury, which it can see has no ceiling.
+    // The President's own affairs: no income proof is asked for and no bracket limit applies. The bank
+    // is lending against the Presidential Treasury, which it can see has no ceiling.
     const proof = royal ? null : await employmentProof(person);
     const max = royal ? MAX_AMOUNT : LOAN_LIMIT[proof!.bracket] ?? 0;
     if (proof && !proof.employed) return refuse('not_employed', false, proof.bracket_label, 0);

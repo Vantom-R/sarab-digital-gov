@@ -50,10 +50,10 @@ if (missing.length) console.log(`without a documented success response:\n  ${mis
 const out = {
   openapi: '3.1.0',
   info: {
-    title: 'Kingdom of Brennmark — public API',
+    title: 'Republic of Sarab — public API',
     version: '1.0.0',
     description: [
-      'Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency), Bank Al-Waha and the Royal Court (royal decrees), for the web portal and native apps.',
+      'Every public route of Mithaq (identity), Idhn (consent), Jisr (audit, transparency), Bank Al-Waha and the Presidency (presidential decrees), for the web portal and native apps.',
       '',
       '**Versioning.** Call `/api/v1/<service>/…`. Within v1 changes are additive only (new routes, new optional fields); a breaking change gets `/api/v2` while v1 keeps working. Every response carries `API-Version: 1`.',
       '',

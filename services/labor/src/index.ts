@@ -36,11 +36,11 @@ if (n === 0) {
   });
 }
 
-// The King joined the population with the kingdom: his record is added to an existing database too.
+// The President is part of the seeded population: his record is added to an existing database too.
 {
-  const king = personById(ROYAL_ID);
-  if (king && !(await db.query('SELECT 1 FROM employment WHERE national_id = $1', [ROYAL_ID])).rowCount) {
-    const e = employmentFor(king);
+  const president = personById(ROYAL_ID);
+  if (president && !(await db.query('SELECT 1 FROM employment WHERE national_id = $1', [ROYAL_ID])).rowCount) {
+    const e = employmentFor(president);
     await db.query(
       `INSERT INTO employment (national_id, status, status_name, employer_name, employer_sector, job_title, since, monthly_income, income_source)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (national_id) DO NOTHING`,

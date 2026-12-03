@@ -1,4 +1,4 @@
-# Kingdom of Brennmark — common commands. If your Docker needs root, run e.g.: make up DOCKER="$(DOCKER)"
+# Republic of Sarab — common commands. If your Docker needs root, run e.g.: make up DOCKER="$(DOCKER)"
 DOCKER ?= docker
 export DOCKER
 DC := $(DOCKER) compose
@@ -23,7 +23,7 @@ help:
 	@echo "make test-cleanup - delete every person/account/baby that tests created (e2e and a11y do this themselves)"
 	@echo "make citizens  - list the seeded citizens"
 	@echo "               (staff passwords: ADMIN_PASSWORD / CLERK_PASSWORD in .env; every one-time code arrives by Telegram)"
-	@echo "make attack-demo - a compromised bank, ministry, car dealership and Royal Court try to bypass Jisr/the bus; every attempt must fail"
+	@echo "make attack-demo - a compromised bank, ministry, car dealership and Presidency try to bypass Jisr/the bus; every attempt must fail"
 	@echo "make audit-verify - check the audit chain against the hourly anchors (TEXT=file: anchors pasted from Telegram)"
 	@echo "make backup-key  - create the age key pair for backups (once; the private key goes to BACKUP_KEY, default ~/sarab-backup.key)"
 	@echo "make backup      - take an encrypted backup now and send it to Telegram (it also runs nightly at 00:30 UTC)"

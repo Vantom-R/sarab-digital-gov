@@ -49,14 +49,14 @@ const vehicleOf = (d: any): Bilingual => {
   const year = d.year ? ` ${d.year}` : '';
   return bi(`${mk.ar} ${mo.ar}${year} — اللوحة ${d.plate ?? ''}`.trim(), `${mk.en} ${mo.en}${year} — plate ${d.plate ?? ''}`.trim());
 };
-/** A price in Crowns. */
+/** A price in Sarabi dinars. */
 const price = (n: unknown): Bilingual => bi(`السعر: ${amountText(Number(n), 'ar')}`, `Price: ${amountText(Number(n), 'en')}`);
 /** Why a loan was declined, in words (the bank's reason code). */
 const loanReason = (code: string, max: unknown): Bilingual => {
   const limit = bi(`الحد الأعلى لفئة دخله: ${amountText(Number(max), 'ar')}`, `Limit for this income bracket: ${amountText(Number(max), 'en')}`);
   const map: Record<string, Bilingual> = {
     approved: bi('مقبول', 'Approved'),
-    approved_royal: bi('مقبول (الخزانة الملكية)', 'Approved (Royal Treasury)'),
+    approved_royal: bi('مقبول (الخزينة الرئاسية)', 'Approved (Presidential Treasury)'),
     not_employed: bi('السبب: ليس على رأس العمل (إثبات من وزارة العمل)', 'Reason: not employed (proof from the Ministry of Labor)'),
     over_limit: bi(`السبب: المبلغ أعلى من حد فئة الدخل. ${limit.ar}`, `Reason: the amount is above the income-bracket limit. ${limit.en}`),
     under_18: bi('السبب: لا يُمنح التمويل لمن هم أقل من 18 سنة', 'Reason: nobody under 18 can borrow'),
@@ -400,19 +400,19 @@ async function draft(db: Db, e: SarabEvent): Promise<Draft | null> {
         lines: [price(d.amount), loanReason(String(d.reason ?? ''), d.max_amount)],
         by: bi('بنك الواحة', 'Bank Al-Waha'),
       };
-    // ---- A royal decree. It is published openly, so the news feed says what it is, never a name. ----
+    // ---- A presidential decree. Published openly, so the news feed says what it is, never a name. ----
     case 'royal.decree.published': {
       const subject = biOf(d.title);
       return {
-        title: bi('صدور أمر ملكي', 'A royal decree was issued'),
+        title: bi('صدور مرسوم رئاسي', 'A presidential decree was issued'),
         people: e.subjects,
         lines: [
-          bi(`رقم الأمر: ${d.number}`, `Decree no.: ${d.number}`),
+          bi(`رقم المرسوم: ${d.number}`, `Decree no.: ${d.number}`),
           bi(`الموضوع: ${subject.ar}`, `Subject: ${subject.en}`),
-          ...(d.kind === 'naturalisation' ? [bi('نوع الأمر: تجنيس', 'Kind: naturalisation')] : []),
-          bi('الأمر ونصّه وتوقيعه منشورة للجميع في صفحة الأوامر الملكية', 'The decree, its text and its signature are published for everyone on the royal decrees page'),
+          ...(d.kind === 'naturalisation' ? [bi('نوع المرسوم: تجنيس', 'Kind: naturalisation')] : []),
+          bi('المرسوم ونصّه وتوقيعه منشورة للجميع في صفحة المراسيم الرئاسية', 'The decree, its text and its signature are published for everyone on the presidential decrees page'),
         ],
-        by: bi('الديوان الملكي (بمفتاح الديوان)', 'Royal Court (with the Court’s own key)'),
+        by: bi('رئاسة الجمهورية (بمفتاحها)', 'Presidency (with its own key)'),
       };
     }
     case 'bank.loan.disbursed':

@@ -242,19 +242,19 @@ export const RULES: RuleSeed[] = [
     purposes: ['signature-check'],
     description: 'The bank fetches a citizen’s public signing keys to verify their signature on a payment authorisation or a loan agreement itself',
   },
-  // ---- The King and the Royal Court ----
+  // ---- The President and the Presidency ----
   // Two rules, and no others: the Court can be given a decree to sign, and the Civil Registry can read
-  // one back. Nothing leads FROM the Royal Court to any register, ministry, bank or consent service, so
-  // the Court — and the King through it — cannot reach a single citizen's record.
+  // one back. Nothing leads FROM the Presidency to any register, ministry, bank or consent service, so
+  // the Presidency — and the President through it — cannot reach a single citizen's record.
   {
     client: 'mithaq', target: 'royal-court', method: 'POST', path_pattern: '/x/decrees',
     purposes: ['royal-decree'],
-    description: 'The King (signed in to Mithaq, acting for himself) issues a royal decree; the Royal Court signs it with its own key and publishes it',
+    description: 'The President (signed in to Mithaq, acting for himself) issues a presidential decree; the Presidency signs it with its own key and publishes it',
   },
   {
     client: 'civil-registry', target: 'royal-court', method: 'GET', path_pattern: '/x/decrees/:number',
     purposes: ['decree-check'],
-    description: 'Before issuing a national ID for the reason "naturalisation", the Civil Registry reads the royal decree the registrar named and verifies the Royal Court’s signature on it',
+    description: 'Before issuing a national ID for the reason "naturalisation", the Civil Registry reads the presidential decree the registrar named and verifies the Presidency’s signature on it',
   },
 ];
 

@@ -38,7 +38,7 @@ import { registerRoyal } from './royal.ts';
 
 const RP_ID = process.env.RP_ID ?? 'localhost';
 const ORIGIN = process.env.PUBLIC_ORIGIN ?? 'http://localhost:18090';
-const RP_NAME = 'Mithaq — Kingdom of Brennmark (demo)';
+const RP_NAME = 'Mithaq — Republic of Sarab (demo)';
 
 const db = createDb();
 await migrate(db, new URL('./schema.sql', import.meta.url));
@@ -76,8 +76,8 @@ if (DEMO_PASSWORD.length < 12) {
   }
 }
 
-// A citizen who joined the seeded population later (the King, added with the kingdom) gets their
-// account here, so an existing database does not have to be reset.
+// A citizen who joined the seeded population later (the President) gets their account here, so an
+// existing database does not have to be reset.
 for (const p of population()) {
   await db.query(
     `INSERT INTO accounts (subject, kind, role, password_hash, webauthn_user_id) VALUES ($1,'citizen','citizen',$2,$3)
@@ -133,10 +133,10 @@ async function account(subject: string) {
 async function startSession(reply: any, req: any, subject: string, amr: string[]) {
   const acc = await account(subject);
   if (!acc) throw httpError(401, 'invalid_credentials', 'Unknown account');
-  // There is no password-only path for anyone (step 2 is always a code or a passkey); for the King it is
-  // checked here as well, so no future short cut can ever leave his account on a password alone.
+  // There is no password-only path for anyone (step 2 is always a code or a passkey); for the President
+  // it is checked here too, so no future short cut can ever leave his account on a password alone.
   if (isRoyal(subject) && !amr.includes('hwk') && !amr.includes('otp')) {
-    throw httpError(401, 'strong_signin_required', 'The King signs in with a passkey, or a password and a one-time code');
+    throw httpError(401, 'strong_signin_required', 'The President signs in with a passkey, or a password and a one-time code');
   }
   let name;
   if (acc.kind === 'citizen') {

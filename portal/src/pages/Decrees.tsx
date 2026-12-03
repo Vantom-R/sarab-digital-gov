@@ -1,11 +1,12 @@
-// Royal decrees — a public page.
+// Presidential decrees — a public page.
 //
-// Everything on it comes from the Royal Court (/api/royal/…): the decrees, the Court's public key, and
-// the check of a signature. Anyone can read a decree, open its signature, change a letter of the text
-// and watch the verification fail — which is the point of publishing the signature at all.
+// Everything on it comes from the Presidency (/api/royal/… — the internal code name of that service):
+// the decrees, its public key, and the check of a signature. Anyone can read a decree, open its
+// signature, change a letter of the text and watch the verification fail — which is the point of
+// publishing the signature at all.
 //
-// The King sees one extra section at the top: the form that issues a decree. It is the only part of
-// this page that needs a session, and only his own.
+// The President sees one extra section at the top: the form that issues a decree. It is the only part
+// of this page that needs a session, and only his own.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError } from '../api.ts';
@@ -13,7 +14,7 @@ import { hasKey, useI18n, type Bi, type Key } from '../i18n.tsx';
 import { ErrorSummary, fieldItems, type ErrorItem, Loading, PageTitle, useAnnounce } from '../a11y.tsx';
 import { useErrorText, useSession } from '../session.tsx';
 
-/** The royal national ID (packages/shared/src/royal.ts). The server decides; this only shows the form. */
+/** The President's national ID (packages/shared/src/royal.ts). The server decides; this only shows the form. */
 const ROYAL_ID = '1111111111';
 
 interface Decree {
@@ -31,7 +32,7 @@ export function Decrees() {
   const [decrees, setDecrees] = useState<Decree[] | null>(null);
   const [key, setKey] = useState<KeyInfo | null>(null);
   const [errors, setErrors] = useState<ErrorItem[]>([]);
-  const isKing = session?.role === 'citizen' && session.sub === ROYAL_ID;
+  const isPresident = session?.role === 'citizen' && session.sub === ROYAL_ID;
 
   const load = useCallback(() => api<{ decrees: Decree[]; key: KeyInfo }>('/api/royal/decrees')
     .then((r) => { setDecrees(r.decrees); setKey(r.key); })
@@ -44,7 +45,7 @@ export function Decrees() {
       <ErrorSummary title={t('errorTitle')} messages={errors} />
       <p className="lead">{t('rd_intro')}</p>
 
-      {isKing && <NewDecree onIssued={load} />}
+      {isPresident && <NewDecree onIssued={load} />}
 
       <section aria-labelledby="rd-list-h">
         <h2 id="rd-list-h">{t('rd_title')}</h2>
@@ -67,8 +68,8 @@ export function Decrees() {
         </section>
       )}
 
-      {/* The decrees come from the Royal Court; its API documentation is public like the rest. */}
-      <p><a href="/api/royal/docs" lang="en">Royal Court API</a>{' · '}<Link to="/">{t('navHome')}</Link></p>
+      {/* The decrees come from the Presidency; its API documentation is public like the rest. */}
+      <p><a href="/api/royal/docs" lang="en">Presidency API</a>{' · '}<Link to="/">{t('navHome')}</Link></p>
     </>
   );
 }
@@ -156,7 +157,7 @@ function DecreeCard({ d }: { d: Decree }) {
   );
 }
 
-// ---------------- The King's own form ----------------
+// ---------------- The President's own form ----------------
 
 const EMPTY = { kind: 'general', title_ar: '', title_en: '', body_ar: '', body_en: '', subject_ar: '', subject_en: '' };
 type FormState = typeof EMPTY;

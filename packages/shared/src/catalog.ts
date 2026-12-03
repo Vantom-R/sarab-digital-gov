@@ -1,5 +1,5 @@
 // Single source of truth for names/labels shared by every service.
-// Everything here is FICTIONAL (the Kingdom of Brennmark; "sarab" stays the internal code name).
+// Everything here is FICTIONAL (Republic of Sarab).
 
 export type Bilingual = { ar: string; en: string };
 
@@ -18,9 +18,9 @@ export const MEMBERS: MemberInfo[] = [
   { id: 'mithaq', class: 'GOV', sector: 'identity', name: { ar: 'ميثاق — الهوية الرقمية', en: 'Mithaq — Digital Identity' } },
   { id: 'civil-registry', class: 'GOV', sector: 'civil', name: { ar: 'السجل المدني', en: 'Civil Registry' } },
   { id: 'idhn', class: 'GOV', sector: 'consent', name: { ar: 'إذن — خدمة الموافقات', en: 'Idhn — Consent Service' } },
-  // The Royal Court: it holds the key that signs royal decrees, and nothing else. It has no rule that
-  // lets it read any person's record (see services/jisr/src/policy.ts).
-  { id: 'royal-court', class: 'GOV', sector: 'royal', name: { ar: 'الديوان الملكي', en: 'Royal Court' } },
+  // The Presidency: it holds the key that signs presidential decrees, and nothing else. It has no rule
+  // that lets it read any person's record (see services/jisr/src/policy.ts).
+  { id: 'royal-court', class: 'GOV', sector: 'royal', name: { ar: 'رئاسة الجمهورية', en: 'Presidency' } },
   { id: 'bank-alwaha', class: 'COM', sector: 'banking', name: { ar: 'بنك الواحة', en: 'Bank Al-Waha' } },
   // Phase 2 ministries — each the single source of truth for its own data.
   { id: 'education', class: 'GOV', sector: 'education', name: { ar: 'وزارة التعليم', en: 'Ministry of Education' } },
@@ -113,9 +113,9 @@ export const PURPOSES: Record<string, Bilingual> = {
   'first-registration': { ar: 'تسجيل مركبة جديدة باسمك كأول مالك', en: 'Registering a new vehicle in your name as its first owner' },
   'loan-application': { ar: 'طلبك تمويلًا شخصيًا من البنك', en: 'Your application for a personal loan' },
   'loan-assessment': { ar: 'دراسة البنك لطلب التمويل بإثباتات دون راتبك الدقيق', en: 'The bank assessing a loan application from proofs, without your exact salary' },
-  // The King and the Royal Court
-  'royal-decree': { ar: 'إصدار أمر ملكي ونشره', en: 'Issuing and publishing a royal decree' },
-  'decree-check': { ar: 'التحقق من أمر ملكي قبل التجنيس', en: 'Verifying a royal decree before a naturalisation' },
+  // The President and the Presidency
+  'royal-decree': { ar: 'إصدار مرسوم رئاسي ونشره', en: 'Issuing and publishing a presidential decree' },
+  'decree-check': { ar: 'التحقق من مرسوم رئاسي قبل التجنيس', en: 'Verifying a presidential decree before a naturalisation' },
 };
 
 /** What a citizen can authorise someone else to do for them (Mithaq delegations). */
@@ -151,7 +151,7 @@ export interface SectorPolicySeed {
 export const SECTOR_POLICIES: SectorPolicySeed[] = [
   {
     sector: 'banking',
-    regulator: { ar: 'سلطة النقد البرينماركية', en: 'Brennmark Monetary Authority' },
+    regulator: { ar: 'سلطة النقد السرابية', en: 'Sarab Monetary Authority' },
     title: { ar: 'قائمة بيانات "اعرف عميلك" المسموح للبنوك بطلبها', en: 'Data banks may request for KYC' },
     // Income only as a bracket — the exact salary (monthly_income) is deliberately NOT allowed.
     allowed_claims: ['national_id', 'full_name', 'given_name', 'family_name', 'age_over_18', 'nationality', 'address_city', 'employment_status', 'employer_name', 'income_bracket'],
@@ -159,7 +159,7 @@ export const SECTOR_POLICIES: SectorPolicySeed[] = [
   },
   {
     sector: 'auto-retail',
-    regulator: { ar: 'هيئة التجارة وحماية المستهلك', en: 'Brennmark Trade & Consumer Authority' },
+    regulator: { ar: 'هيئة التجارة وحماية المستهلك', en: 'Sarab Trade & Consumer Authority' },
     title: { ar: 'البيانات المسموح لمعارض السيارات بطلبها', en: 'Data car dealerships may request' },
     // Enough to sell a car and have it registered: who you are, that you are an adult, and where you
     // live. The birth date and anything about money (the exact salary, a bank balance) are NOT allowed —
@@ -169,27 +169,27 @@ export const SECTOR_POLICIES: SectorPolicySeed[] = [
   },
   {
     sector: 'telecom',
-    regulator: { ar: 'هيئة الاتصالات البرينماركية', en: 'Brennmark Communications Authority' },
+    regulator: { ar: 'هيئة الاتصالات السرابية', en: 'Sarab Communications Authority' },
     title: { ar: 'البيانات المسموح لشركات الاتصالات بطلبها', en: 'Data telecom operators may request' },
     allowed_claims: ['national_id', 'full_name', 'age_over_18'],
     allowed_purposes: ['account-opening'],
   },
 ];
 
-export const COUNTRY: Bilingual = { ar: 'مملكة برينمارك', en: 'Kingdom of Brennmark' };
-/** The people of the kingdom, and the (fictional) nationality code written in a record. */
-export const DEMONYM: Bilingual = { ar: 'برينماركي', en: 'Brennish' };
-export const NATIONALITY_CODE = 'BMK';
+export const COUNTRY: Bilingual = { ar: 'جمهورية سَراب', en: 'Republic of Sarab' };
+/** The people of the republic, and the (fictional) nationality code written in a record. */
+export const DEMONYM: Bilingual = { ar: 'سرابي', en: 'Sarabi' };
+export const NATIONALITY_CODE = 'SRB';
 
 // ---------------- Money ----------------
-// The currency is the Crown ("تاج", plural "تيجان"). An amount is always written with its name in
-// words — never a bare number and never a symbol — so a screen reader says what it is.
+// The currency is the Sarabi dinar ("دينار سرابي"), code SRD. An amount is always written with its
+// name in words — never a bare number and never a symbol — so a screen reader says what it is.
 export const CURRENCY: { name: Bilingual; plural: Bilingual } = {
-  name: { ar: 'تاج', en: 'Crown' },
-  plural: { ar: 'تيجان', en: 'Crowns' },
+  name: { ar: 'دينار سرابي', en: 'Sarabi dinar' },
+  plural: { ar: 'دينار سرابي', en: 'Sarabi dinars' },
 };
 
-/** "48,000 Crowns" / "48,000 تاج" — the one place an amount becomes text in a service. */
+/** "48,000 Sarabi dinars" / "48,000 دينار سرابي" — the one place an amount becomes text in a service. */
 export function amountText(n: number, lang: 'ar' | 'en'): string {
   const digits = Math.round(n).toLocaleString('en-US');
   return lang === 'ar' ? `${digits} ${CURRENCY.name.ar}` : `${digits} ${n === 1 ? CURRENCY.name.en : CURRENCY.plural.en}`;

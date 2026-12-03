@@ -26,7 +26,7 @@ interface Loan {
 }
 interface Banking {
   national_id: string;
-  // `unlimited` is the Royal Treasury: there is no balance to show, only what it has paid out.
+  // `unlimited` is the Presidential Treasury: there is no balance to show, only what it has paid out.
   account: { account_number: string; holder_name: Bi; balance: number; currency: string; opened_at: string; unlimited?: boolean; total_spent?: number } | null;
   transactions: Tx[];
   payment_requests: PaymentRequest[];
@@ -308,7 +308,7 @@ export function Banking() {
                     <td>{b(x.description)}<br /><span className="muted">{kindText(x.kind)}{x.counterparty ? ` — ${b(x.counterparty)}` : ''}</span></td>
                     <td>{x.direction === 'in' ? money(x.amount) : ''}</td>
                     <td>{x.direction === 'out' ? money(x.amount) : ''}</td>
-                    {/* The Royal Treasury has no balance to run down, so there is none to show here. */}
+                    {/* The Presidential Treasury has no balance to run down, so there is none to show here. */}
                     <td>{data.account?.unlimited ? t('bk_noBalance') : money(x.balance_after)}</td>
                   </tr>
                 ))}
